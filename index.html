@@ -1578,7 +1578,7 @@ h2{font-size:17px;margin:0 0 12px}
     $('#nt-hint').textContent = '시작을 누르세요';
     $('#nt-start').disabled = false; $('#nt-start').textContent = '시작';
     $('#nt-msg').textContent = ''; $('#nt-msg').className = 'saved';
-    $('#rule').textContent = ntHardOn ? RULE.numtap_hard : RULE.numtap;
+    if (RULE) $('#rule').textContent = ntHardOn ? RULE.numtap_hard : RULE.numtap;   // 처음 불러올 때는 RULE 이 아직 없어서 확인해요
   }
   function ntStart(){
     if (NT.running || NT.counting) return;
