@@ -154,6 +154,10 @@ h2{font-size:17px;margin:0 0 12px}
 .shop-info em{font-size:12px;font-style:normal;color:var(--muted)}
 .itemtog{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;font-size:14px}
 .itemtog.off{opacity:.5}
+.ntgrid{display:grid;width:100%;max-width:420px;margin:12px auto 0;aspect-ratio:1;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.ntc{border:2px solid var(--line);border-radius:12px;background:rgba(120,125,150,.25);font:inherit;font-weight:800;font-size:clamp(16px,6vw,28px);color:inherit;padding:0;cursor:pointer}
+.ntc.done{opacity:.25}
+.ntc.bad{background:var(--stop,#e4572e)}
 .twcanvas{display:block;width:100%;max-width:420px;margin:12px auto 0;border-radius:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .g48board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:420px;margin:12px auto 0;aspect-ratio:1;padding:8px;border-radius:14px;background:rgba(120,125,150,.35);touch-action:none;user-select:none;-webkit-user-select:none}
 .g48t{display:flex;align-items:center;justify-content:center;border-radius:10px;font-weight:800;font-size:clamp(18px,7vw,32px)}
@@ -486,6 +490,19 @@ h2{font-size:17px;margin:0 0 12px}
           <p class="saved" id="tw-msg"></p>
         </div>
 
+        <!-- 숫자 누르기 -->
+        <div id="nt-area" hidden>
+          <div class="tabs" id="nt-diff" style="margin-top:0"><button class="tab" data-diff="normal" aria-selected="true">일반</button><button class="tab" data-diff="hard" aria-selected="false">하드모드</button></div>
+          <div class="g-status" style="margin-top:10px">
+            <span>시간 <b id="nt-time">0.00</b>초</span>
+            <span>다음 <b id="nt-next">1</b></span>
+          </div>
+          <p class="s-hint" id="nt-hint">시작을 누르세요</p>
+          <div class="ntgrid" id="nt-grid"></div>
+          <div class="row"><button class="btn primary" id="nt-start">시작</button></div>
+          <p class="saved" id="nt-msg"></p>
+        </div>
+
       </section>
 
       <section class="card" aria-label="전체 순위">
@@ -640,11 +657,13 @@ h2{font-size:17px;margin:0 0 12px}
     memory_hard:{ label:'기억력 하드모드', high:true, unit:function(v){ return v + ' 레벨'; } },
     g2048:{ label:'2048', high:true, unit:function(v){ return v + ' 점'; } },
     length_hard:{ label:'눈대중 길이 하드모드', high:true, unit:function(v){ return (v / 10).toFixed(1) + ' 점'; } },
-    tower:{ label:'탑 쌓기', high:true, unit:function(v){ return v + ' 층'; } }
+    tower:{ label:'탑 쌓기', high:true, unit:function(v){ return v + ' 층'; } },
+    numtap:{ label:'숫자 누르기', high:false, unit:function(v){ return (v / 1000).toFixed(2) + ' 초'; } },
+    numtap_hard:{ label:'숫자 누르기 하드모드', high:false, unit:function(v){ return (v / 1000).toFixed(2) + ' 초'; } }
   };
-  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower'];
-  var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower'];
-  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard'; });
+  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard'];
+  var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower','numtap'];
+  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard' && m !== 'numtap_hard'; });
   function isHigh(m){ return GAMES[m].high; }
   function fmt(m, v){ return GAMES[m].unit(v); }
 
@@ -824,8 +843,8 @@ h2{font-size:17px;margin:0 0 12px}
     });
   }
   buildTabs($('#mode-tabs'), 'mode', function(m){ setMode(m); }, PLAY_MODES);
-  var HARD_OF = { catch:'catch_hard', memory:'memory_hard', length:'length_hard' };
-  var BASE_OF = { catch_hard:'catch', memory_hard:'memory', length_hard:'length' };
+  var HARD_OF = { catch:'catch_hard', memory:'memory_hard', length:'length_hard', numtap:'numtap_hard' };
+  var BASE_OF = { catch_hard:'catch', memory_hard:'memory', length_hard:'length', numtap_hard:'numtap' };
   function syncSub(tabsId, attr, subId, cur){
     var base = BASE_OF[cur] || cur;
     selectTab($(tabsId), attr, base);
@@ -1527,6 +1546,111 @@ h2{font-size:17px;margin:0 0 12px}
   $('#tw-start').addEventListener('click', twStart);
   twIdle();
 
+  /* ---------- 숫자 누르기 ---------- */
+  // 기록은 걸린 시간(ms)을 그대로 저장해요. 짧을수록 좋아요.
+  var NT = null, ntHardOn = false, ntGen = 0;
+  function makeNT(){ return { running:false, counting:false, hard:false, n:25, next:1, t0:0, penalty:0, raf:0 }; }
+  NT = makeNT();
+  function ntElapsed(){ return performance.now() - NT.t0 + NT.penalty; }
+  function ntBuild(n){
+    var grid = $('#nt-grid'); grid.innerHTML = '';
+    var cols = n === 36 ? 6 : 5;
+    grid.style.gridTemplateColumns = 'repeat(' + cols + ',1fr)';
+    grid.style.gap = (cols === 6 ? 5 : 6) + 'px';
+    var nums = [];
+    for (var i = 1; i <= n; i++) nums.push(i);
+    for (var k = nums.length - 1; k > 0; k--){
+      var r = Math.floor(Math.random() * (k + 1)), t = nums[k]; nums[k] = nums[r]; nums[r] = t;
+    }
+    nums.forEach(function(v){
+      var b = document.createElement('button');
+      b.className = 'ntc'; b.textContent = v;
+      b.addEventListener('pointerdown', function(e){ e.preventDefault(); ntTap(b, v); });
+      grid.appendChild(b);
+    });
+  }
+  function ntIdle(){
+    ntGen++;
+    cancelAnimationFrame(NT.raf);
+    NT = makeNT();
+    $('#nt-grid').innerHTML = '';
+    $('#nt-time').textContent = '0.00'; $('#nt-next').textContent = '1';
+    $('#nt-hint').textContent = '시작을 누르세요';
+    $('#nt-start').disabled = false; $('#nt-start').textContent = '시작';
+    $('#nt-msg').textContent = ''; $('#nt-msg').className = 'saved';
+    $('#rule').textContent = ntHardOn ? RULE.numtap_hard : RULE.numtap;
+  }
+  function ntStart(){
+    if (NT.running || NT.counting) return;
+    ntGen++;
+    var g = ntGen;
+    NT = makeNT(); NT.counting = true; NT.hard = ntHardOn; NT.n = ntHardOn ? 36 : 25;
+    $('#nt-start').disabled = true;
+    $('#nt-grid').innerHTML = '';
+    $('#nt-time').textContent = '0.00'; $('#nt-next').textContent = '1';
+    $('#nt-msg').textContent = ''; $('#nt-msg').className = 'saved';
+    var c = 3;
+    (function tick(){
+      if (g !== ntGen) return;
+      if (c > 0){ $('#nt-hint').textContent = String(c); c--; setTimeout(tick, 1000); return; }
+      NT.counting = false; NT.running = true;
+      ntBuild(NT.n);
+      NT.t0 = performance.now();
+      $('#nt-hint').textContent = '1부터 순서대로 누르세요!';
+      NT.raf = requestAnimationFrame(ntLoop);
+    })();
+  }
+  function ntLoop(){
+    if (!NT.running) return;
+    var ms = ntElapsed();
+    $('#nt-time').textContent = (ms / 1000).toFixed(2);
+    if (ms >= 90000){ ntEnd('timeout'); return; }
+    NT.raf = requestAnimationFrame(ntLoop);
+  }
+  function ntTap(btn, v){
+    if (!NT.running) return;
+    if (v === NT.next){
+      btn.classList.add('done');
+      NT.next++;
+      $('#nt-next').textContent = NT.next <= NT.n ? NT.next : '-';
+      if (NT.next > NT.n) ntEnd('done');
+    } else {
+      NT.penalty += NT.hard ? 1000 : 500;
+      btn.classList.add('bad');
+      setTimeout(function(){ btn.classList.remove('bad'); }, 200);
+      if (navigator.vibrate) navigator.vibrate(60);
+    }
+  }
+  function ntEnd(reason){
+    if (!NT.running) return;
+    NT.running = false;
+    cancelAnimationFrame(NT.raf);
+    var ms = Math.round(ntElapsed());
+    $('#nt-start').disabled = false; $('#nt-start').textContent = '다시 시작';
+    $('#nt-time').textContent = (ms / 1000).toFixed(2);
+    if (reason === 'done'){
+      $('#nt-hint').textContent = '완주! ' + (ms / 1000).toFixed(2) + '초';
+      if (ms >= 2500) saveResult(NT.hard ? 'numtap_hard' : 'numtap', ms, null, $('#nt-msg'), '기록 ' + (ms / 1000).toFixed(2) + '초');
+    } else if (reason === 'timeout'){
+      $('#nt-hint').textContent = '90초가 지났어요. 다시 도전!';
+    } else {
+      $('#nt-hint').textContent = '게임을 나갔어요.';
+    }
+  }
+  function ntSetDiff(hard){
+    if (NT.running || NT.counting) return;
+    ntHardOn = hard;
+    document.querySelectorAll('#nt-diff .tab').forEach(function(b){
+      b.setAttribute('aria-selected', String((b.dataset.diff === 'hard') === hard));
+    });
+    $('#rule').textContent = hard ? RULE.numtap_hard : RULE.numtap;
+  }
+  document.querySelectorAll('#nt-diff .tab').forEach(function(b){
+    b.addEventListener('click', function(){ ntSetDiff(b.dataset.diff === 'hard'); });
+  });
+  $('#nt-start').addEventListener('click', ntStart);
+  ntIdle();
+
   /* ---------- 게임 고르기 ---------- */
   var RULE = {
     react: '초록색으로 바뀌면 최대한 빨리 누르세요. 너무 빨리 누르면 실격입니다. 점수는 짧을수록 좋아요.',
@@ -1546,14 +1670,16 @@ h2{font-size:17px;margin:0 0 12px}
     memory_hard: '하드모드예요. 하트가 2개로 시작하고, 칸이 켜져 있는 시간이 더 짧아요. 칸 수도 더 빨리 늘어나요(3×3은 5레벨까지, 7×7은 36레벨부터). 순위는 일반 모드와 따로 매겨져요.',
     g2048: '같은 숫자 타일을 밀어서 합치세요. 합칠 때마다 합친 숫자만큼 점수를 얻어요. 더 이상 움직일 수 없으면 끝나고, 점수가 기록이에요(최대 99999점까지 기록돼요). 화면을 위·아래·옆으로 밀거나 키보드 화살표를 쓰세요.',
     length_hard: '하드모드예요. 선이 0.7초만 보이고, 오차가 있으면 감점이 2배예요(오차 3.4%면 93.2점). 한 판은 5라운드이고, 합계(최대 500점)가 기록이에요. 순위는 일반 모드와 따로 매겨져요.',
-    tower: '블록이 좌우로 움직여요. 타이밍에 맞춰 눌러서 아래 블록 위에 쌓으세요. 겹치지 않은 부분은 잘려 나가서 점점 좁아지고, 완전히 빗나가면 끝나요. 층수가 기록이고, 올라갈수록 빨라져요.'
+    tower: '블록이 좌우로 움직여요. 타이밍에 맞춰 눌러서 아래 블록 위에 쌓으세요. 겹치지 않은 부분은 잘려 나가서 점점 좁아지고, 완전히 빗나가면 끝나요. 층수가 기록이고, 올라갈수록 빨라져요.',
+    numtap: '1부터 순서대로 숫자를 빨리 눌러요. 시작하면 3초 카운트다운 뒤에 숫자가 나타나고 시간이 흘러요. 틀리게 누르면 시간이 0.5초 더해져요. 5×5(1~25)이고, 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나요.',
+    numtap_hard: '하드모드예요. 6×6(1~36)이고, 틀리게 누르면 시간이 1초 더해져요. 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나고, 순위는 일반 모드와 따로 매겨져요.'
   };
   var AREA = {
     react:'#play-area', stop:'#play-area', sort:'#sort-area', mole:'#mole-area', dino:'#dino-area',
     typo:'#typo-area', shoot:'#shoot-area', rps:'#rps-area', catch:'#catch-area',
-    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area'
+    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area', numtap:'#nt-area', numtap_hard:'#nt-area'
   };
-  var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area','#tw-area'];
+  var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area','#tw-area','#nt-area'];
 
   function stopCurrent(reason){
     if (S.running) sortEnd(reason);
@@ -1569,6 +1695,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (LEN && LEN.running) lenEnd(reason);
     if (G48 && G48.running) g48End(reason);
     if (TW && TW.running) twEnd(reason);
+    if (NT && NT.running) ntEnd(reason);
   }
 
   function setMode(m){
@@ -1611,6 +1738,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (mode === 'length') lenIdle();
     if (mode === 'g2048') g48Idle();
     if (mode === 'tower') twIdle();
+    if (mode === 'numtap') ntIdle();
   }
 
   /* ---------- 번개 터치, 10초 딱 ---------- */
