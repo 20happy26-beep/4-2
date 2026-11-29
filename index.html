@@ -154,6 +154,7 @@ h2{font-size:17px;margin:0 0 12px}
 .shop-info em{font-size:12px;font-style:normal;color:var(--muted)}
 .itemtog{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;font-size:14px}
 .itemtog.off{opacity:.5}
+.twcanvas{display:block;width:100%;max-width:420px;margin:12px auto 0;border-radius:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .g48board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:420px;margin:12px auto 0;aspect-ratio:1;padding:8px;border-radius:14px;background:rgba(120,125,150,.35);touch-action:none;user-select:none;-webkit-user-select:none}
 .g48t{display:flex;align-items:center;justify-content:center;border-radius:10px;font-weight:800;font-size:clamp(18px,7vw,32px)}
 .ach-group{border-top:1px solid var(--line);padding:6px 0}
@@ -449,6 +450,7 @@ h2{font-size:17px;margin:0 0 12px}
 
         <!-- 눈대중 길이 -->
         <div id="len-area" hidden>
+          <div class="tabs" id="len-diff" style="margin-top:0"><button class="tab" data-diff="normal" aria-selected="true">일반</button><button class="tab" data-diff="hard" aria-selected="false">하드모드</button></div>
           <div class="g-status">
             <span>라운드 <b id="len-round">0</b>/5</span>
             <span>총점 <b id="len-total">0.0</b></span>
@@ -470,6 +472,18 @@ h2{font-size:17px;margin:0 0 12px}
           <div class="g48board" id="g48-board"></div>
           <div class="row"><button class="btn primary" id="g48-start">시작</button><button class="btn" id="g48-end">끝내기</button></div>
           <p class="saved" id="g48-msg"></p>
+        </div>
+
+        <!-- 탑 쌓기 -->
+        <div id="tw-area" hidden>
+          <div class="g-status">
+            <span>층수 <b id="tw-floors">0</b></span>
+            <span id="tw-info"></span>
+          </div>
+          <p class="s-hint" id="tw-hint">시작을 누르세요</p>
+          <canvas id="tw-canvas" class="twcanvas" width="320" height="440"></canvas>
+          <div class="row"><button class="btn primary" id="tw-start">시작</button><button class="btn" id="tw-drop">쌓기!</button></div>
+          <p class="saved" id="tw-msg"></p>
         </div>
 
       </section>
@@ -624,11 +638,13 @@ h2{font-size:17px;margin:0 0 12px}
     memory:{ label:'기억력 패턴', high:true, unit:function(v){ return v + ' 레벨'; } },
     length:{ label:'눈대중 길이', high:true, unit:function(v){ return (v / 10).toFixed(1) + ' 점'; } },
     memory_hard:{ label:'기억력 하드모드', high:true, unit:function(v){ return v + ' 레벨'; } },
-    g2048:{ label:'2048', high:true, unit:function(v){ return v + ' 점'; } }
+    g2048:{ label:'2048', high:true, unit:function(v){ return v + ' 점'; } },
+    length_hard:{ label:'눈대중 길이 하드모드', high:true, unit:function(v){ return (v / 10).toFixed(1) + ' 점'; } },
+    tower:{ label:'탑 쌓기', high:true, unit:function(v){ return v + ' 층'; } }
   };
-  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048'];
-  var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048'];
-  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard'; });
+  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower'];
+  var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower'];
+  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard'; });
   function isHigh(m){ return GAMES[m].high; }
   function fmt(m, v){ return GAMES[m].unit(v); }
 
@@ -808,8 +824,8 @@ h2{font-size:17px;margin:0 0 12px}
     });
   }
   buildTabs($('#mode-tabs'), 'mode', function(m){ setMode(m); }, PLAY_MODES);
-  var HARD_OF = { catch:'catch_hard', memory:'memory_hard' };
-  var BASE_OF = { catch_hard:'catch', memory_hard:'memory' };
+  var HARD_OF = { catch:'catch_hard', memory:'memory_hard', length:'length_hard' };
+  var BASE_OF = { catch_hard:'catch', memory_hard:'memory', length_hard:'length' };
   function syncSub(tabsId, attr, subId, cur){
     var base = BASE_OF[cur] || cur;
     selectTab($(tabsId), attr, base);
@@ -1395,6 +1411,122 @@ h2{font-size:17px;margin:0 0 12px}
   $('#g48-end').addEventListener('click', function(){ g48End('quit'); });
   g48Idle();
 
+  /* ---------- 탑 쌓기 ---------- */
+  var TW = null, TW_W = 320, TW_H = 440, TW_BH = 22;
+  function makeTW(){ return { running:false, floors:0, blocks:[], cur:null, dir:1, speed:130, raf:0, last:0, fall:[] }; }
+  TW = makeTW();
+  // i번째 층 블록의 위쪽 y좌표 (탑이 높아지면 화면이 같이 올라가요)
+  function twY(i){
+    var off = Math.max(0, (TW.blocks.length + 1) * TW_BH - (TW_H - 140));
+    return TW_H - 10 - (i + 1) * TW_BH + off;
+  }
+  function twDraw(){
+    var cv = $('#tw-canvas'), ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, TW_W, TW_H);
+    ctx.fillStyle = 'rgba(120,125,150,.18)'; ctx.fillRect(0, 0, TW_W, TW_H);
+    TW.blocks.forEach(function(b, i){
+      ctx.fillStyle = 'hsl(' + ((i * 14) % 360) + ',70%,55%)';
+      ctx.fillRect(b.x, twY(i), b.w, TW_BH - 2);
+    });
+    if (TW.running && TW.cur){
+      ctx.fillStyle = 'hsl(' + ((TW.blocks.length * 14) % 360) + ',80%,62%)';
+      ctx.fillRect(TW.cur.x, twY(TW.blocks.length), TW.cur.w, TW_BH - 2);
+    }
+    TW.fall.forEach(function(f){
+      ctx.fillStyle = 'rgba(200,80,80,.8)';
+      ctx.fillRect(f.x, f.y, f.w, TW_BH - 2);
+    });
+  }
+  function twSpawn(){
+    var prev = TW.blocks[TW.blocks.length - 1];
+    TW.cur = { x: TW.dir > 0 ? 0 : TW_W - prev.w, w: prev.w };
+  }
+  function twInfo(){ $('#tw-floors').textContent = TW.floors; $('#tw-info').textContent = TW.running ? '속도 ' + Math.round(TW.speed) : ''; }
+  function twIdle(){
+    cancelAnimationFrame(TW.raf);
+    TW = makeTW(); twDraw(); twInfo();
+    $('#tw-hint').textContent = '시작을 누르세요';
+    $('#tw-start').disabled = false; $('#tw-start').textContent = '시작';
+    $('#tw-drop').disabled = true;
+    $('#tw-msg').textContent = ''; $('#tw-msg').className = 'saved';
+  }
+  function twStart(){
+    if (TW.running) return;
+    cancelAnimationFrame(TW.raf);
+    TW = makeTW(); TW.running = true;
+    TW.blocks = [{ x: (TW_W - 160) / 2, w: 160 }];       // 바닥 블록(층수에 안 세요)
+    twSpawn();
+    TW.last = performance.now();
+    $('#tw-hint').textContent = '타이밍에 맞춰 눌러서 쌓으세요!';
+    $('#tw-start').disabled = true; $('#tw-drop').disabled = false;
+    $('#tw-msg').textContent = ''; $('#tw-msg').className = 'saved';
+    twInfo();
+    TW.raf = requestAnimationFrame(twLoop);
+  }
+  function twLoop(now){
+    if (!TW.running) return;
+    var dt = Math.min(50, now - TW.last); TW.last = now;
+    var c = TW.cur;
+    c.x += TW.dir * TW.speed * dt / 1000;
+    if (c.x < 0){ c.x = 0; TW.dir = 1; }
+    else if (c.x + c.w > TW_W){ c.x = TW_W - c.w; TW.dir = -1; }
+    TW.fall.forEach(function(f){ f.vy += 900 * dt / 1000; f.y += f.vy * dt / 1000; });
+    TW.fall = TW.fall.filter(function(f){ return f.y < TW_H + 60; });
+    twDraw();
+    TW.raf = requestAnimationFrame(twLoop);
+  }
+  function twDrop(){
+    if (!TW.running) return;
+    var prev = TW.blocks[TW.blocks.length - 1], c = TW.cur;
+    var left = Math.max(prev.x, c.x), right = Math.min(prev.x + prev.w, c.x + c.w);
+    var ov = right - left;
+    var y = twY(TW.blocks.length);
+    if (ov <= 0){                                  // 완전히 빗나감
+      TW.fall.push({ x: c.x, w: c.w, y: y, vy: 0 });
+      twEnd('miss');
+      return;
+    }
+    var perfect = Math.abs(c.x - prev.x) < 4;      // 거의 정확하면 완벽 (폭 그대로)
+    var nb;
+    if (perfect){
+      nb = { x: prev.x, w: prev.w };
+    } else {
+      nb = { x: left, w: ov };
+      if (c.x < prev.x) TW.fall.push({ x: c.x, w: prev.x - c.x, y: y, vy: 0 });
+      else TW.fall.push({ x: prev.x + prev.w, w: (c.x + c.w) - (prev.x + prev.w), y: y, vy: 0 });
+    }
+    TW.blocks.push(nb);
+    TW.floors++;
+    TW.speed = Math.min(380, TW.speed * 1.03);
+    TW.dir = -TW.dir;
+    twSpawn();
+    $('#tw-hint').textContent = perfect ? '완벽! ✨' : '좋아요!';
+    twInfo();
+  }
+  function twEnd(reason){
+    if (!TW.running) return;
+    TW.running = false;
+    cancelAnimationFrame(TW.raf);
+    var floors = TW.floors;
+    twDraw();
+    $('#tw-start').disabled = false; $('#tw-start').textContent = '다시 시작';
+    $('#tw-drop').disabled = true;
+    $('#tw-hint').textContent = reason === 'miss' ? '탑이 무너졌어요!' : '끝냈어요.';
+    twInfo();
+    if (floors > 0) saveResult('tower', Math.min(floors, 9999), null, $('#tw-msg'), floors + '층');
+  }
+  (function(){
+    var cv = $('#tw-canvas'), bt = $('#tw-drop');
+    cv.addEventListener('pointerdown', function(e){ e.preventDefault(); twDrop(); });
+    bt.addEventListener('pointerdown', function(e){ e.preventDefault(); twDrop(); });
+    document.addEventListener('keydown', function(e){
+      if (panel !== 'home' || mode !== 'tower' || !TW.running) return;
+      if (e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); twDrop(); }
+    });
+  })();
+  $('#tw-start').addEventListener('click', twStart);
+  twIdle();
+
   /* ---------- 게임 고르기 ---------- */
   var RULE = {
     react: '초록색으로 바뀌면 최대한 빨리 누르세요. 너무 빨리 누르면 실격입니다. 점수는 짧을수록 좋아요.',
@@ -1412,14 +1544,16 @@ h2{font-size:17px;margin:0 0 12px}
     memory: '잠깐 켜지는 칸을 잘 보고 기억하세요. 칸이 꺼지면 켜졌던 칸을 모두 누르면 되고, 순서는 상관없어요. 다 맞히면 다음 레벨로 올라가고 칸 수와 켜지는 칸이 늘어나요. 틀리면 하트가 하나 줄고 같은 레벨을 다시 해요. 하트 3개가 모두 없어지면 끝나고, 도달한 레벨이 기록이에요.',
     length: '선이 1초 동안 보였다가 사라져요. 그 길이를 기억해서 손가락을 끌어 같은 길이로 그리세요. 한 판은 5라운드이고, 라운드마다 100점에서 오차율(%)만큼 깎여요. 오차 3.4%면 96.6점이에요. 5라운드 점수의 합계(최대 500점)가 기록이고, 끝까지 해야 저장돼요.',
     memory_hard: '하드모드예요. 하트가 2개로 시작하고, 칸이 켜져 있는 시간이 더 짧아요. 칸 수도 더 빨리 늘어나요(3×3은 5레벨까지, 7×7은 36레벨부터). 순위는 일반 모드와 따로 매겨져요.',
-    g2048: '같은 숫자 타일을 밀어서 합치세요. 합칠 때마다 합친 숫자만큼 점수를 얻어요. 더 이상 움직일 수 없으면 끝나고, 점수가 기록이에요(최대 99999점까지 기록돼요). 화면을 위·아래·옆으로 밀거나 키보드 화살표를 쓰세요.'
+    g2048: '같은 숫자 타일을 밀어서 합치세요. 합칠 때마다 합친 숫자만큼 점수를 얻어요. 더 이상 움직일 수 없으면 끝나고, 점수가 기록이에요(최대 99999점까지 기록돼요). 화면을 위·아래·옆으로 밀거나 키보드 화살표를 쓰세요.',
+    length_hard: '하드모드예요. 선이 0.7초만 보이고, 오차가 있으면 감점이 2배예요(오차 3.4%면 93.2점). 한 판은 5라운드이고, 합계(최대 500점)가 기록이에요. 순위는 일반 모드와 따로 매겨져요.',
+    tower: '블록이 좌우로 움직여요. 타이밍에 맞춰 눌러서 아래 블록 위에 쌓으세요. 겹치지 않은 부분은 잘려 나가서 점점 좁아지고, 완전히 빗나가면 끝나요. 층수가 기록이고, 올라갈수록 빨라져요.'
   };
   var AREA = {
     react:'#play-area', stop:'#play-area', sort:'#sort-area', mole:'#mole-area', dino:'#dino-area',
     typo:'#typo-area', shoot:'#shoot-area', rps:'#rps-area', catch:'#catch-area',
-    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area'
+    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area'
   };
-  var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area'];
+  var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area','#tw-area'];
 
   function stopCurrent(reason){
     if (S.running) sortEnd(reason);
@@ -1434,6 +1568,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (MEM && MEM.running) memEnd(reason);
     if (LEN && LEN.running) lenEnd(reason);
     if (G48 && G48.running) g48End(reason);
+    if (TW && TW.running) twEnd(reason);
   }
 
   function setMode(m){
@@ -1475,6 +1610,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (mode === 'memory') memIdle();
     if (mode === 'length') lenIdle();
     if (mode === 'g2048') g48Idle();
+    if (mode === 'tower') twIdle();
   }
 
   /* ---------- 번개 터치, 10초 딱 ---------- */
@@ -2250,7 +2386,7 @@ h2{font-size:17px;margin:0 0 12px}
   /* ---------- 눈대중 길이 ---------- */
   // 점수는 10배 한 정수(0~5000)로 저장하고, 화면에는 소수 한 자리로 보여줘요.
   var LEN = null, lenGen = 0;
-  function makeLEN(){ return { running:false, starting:false, item:false, round:0, total10:0, phase:'idle', target:0, x0:0, pid:null, me:null }; }
+  function makeLEN(){ return { running:false, starting:false, item:false, hard:false, round:0, total10:0, phase:'idle', target:0, x0:0, pid:null, me:null }; }
   LEN = makeLEN();
   function lenHud(){
     $('#len-round').textContent = LEN.round;
@@ -2266,6 +2402,7 @@ h2{font-size:17px;margin:0 0 12px}
     $('#len-start').disabled = false;
     $('#len-start').textContent = '시작';
     $('#len-msg').textContent = ''; $('#len-msg').className = 'saved';
+    $('#rule').textContent = lenHardOn ? RULE.length_hard : RULE.length;
   }
   function lenStart(){
     if (LEN.running || LEN.starting) return;
@@ -2277,6 +2414,7 @@ h2{font-size:17px;margin:0 0 12px}
       LEN = makeLEN();
       LEN.running = true;
       LEN.item = !!used;
+      LEN.hard = lenHardOn;
       $('#len-msg').textContent = used ? '아이템 사용 중: 이 판은 리그에만 기록돼요' : '';
       $('#len-msg').className = 'saved';
       lenRound();
@@ -2306,7 +2444,7 @@ h2{font-size:17px;margin:0 0 12px}
       tl.remove();
       LEN.phase = 'draw';
       $('#len-hint').textContent = '같은 길이로 손가락을 끌어서 그리세요';
-    }, LEN.item ? 1500 : 1000);
+    }, (LEN.hard ? 700 : 1000) + (LEN.item ? 500 : 0));
   }
   function lenDown(e){
     if (!LEN.running || LEN.phase !== 'draw') return;
@@ -2338,7 +2476,7 @@ h2{font-size:17px;margin:0 0 12px}
     }
     LEN.phase = 'wait';
     var err10 = Math.round(Math.abs(drawn - LEN.target) / LEN.target * 1000);   // 오차율(%)을 10배 한 값
-    var sc10 = Math.max(0, 1000 - err10);
+    var sc10 = Math.max(0, 1000 - (LEN.hard ? 2 : 1) * err10);
     LEN.total10 += sc10;
     lenHud();
     var wpx = LEN.target * W;
@@ -2359,7 +2497,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (finished){
       var total10 = LEN.total10;
       $('#len-hint').textContent = '끝! 총점 ' + (total10 / 10).toFixed(1) + '점';
-      saveResult('length', total10, null, $('#len-msg'), '총점 ' + (total10 / 10).toFixed(1) + '점', LEN.item);
+      saveResult(LEN.hard ? 'length_hard' : 'length', total10, null, $('#len-msg'), '총점 ' + (total10 / 10).toFixed(1) + '점', LEN.item);
     } else {
       $('#len-hint').textContent = '게임을 나갔어요. (끝까지 해야 저장돼요)';
     }
@@ -2372,6 +2510,18 @@ h2{font-size:17px;margin:0 0 12px}
     st.addEventListener('pointercancel', lenUp);
   })();
   $('#len-start').addEventListener('click', lenStart);
+  var lenHardOn = false;
+  function lenSetDiff(hard){
+    if (LEN.running || LEN.starting) return;
+    lenHardOn = hard;
+    document.querySelectorAll('#len-diff .tab').forEach(function(b){
+      b.setAttribute('aria-selected', String((b.dataset.diff === 'hard') === hard));
+    });
+    $('#rule').textContent = hard ? RULE.length_hard : RULE.length;
+  }
+  document.querySelectorAll('#len-diff .tab').forEach(function(b){
+    b.addEventListener('click', function(){ lenSetDiff(b.dataset.diff === 'hard'); });
+  });
 
   /* ---------- 하늘에서 쏟아진다 받아라 (캐치) ---------- */
   var catchHardOn = false;
