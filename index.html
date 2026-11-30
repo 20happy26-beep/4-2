@@ -503,6 +503,19 @@ h2{font-size:17px;margin:0 0 12px}
           <p class="saved" id="nt-msg"></p>
         </div>
 
+        <!-- 핀 꽂기 -->
+        <div id="pn-area" hidden>
+          <div class="tabs" id="pn-diff" style="margin-top:0"><button class="tab" data-diff="normal" aria-selected="true">일반</button><button class="tab" data-diff="hard" aria-selected="false">하드모드</button></div>
+          <div class="g-status" style="margin-top:10px">
+            <span>꽂은 핀 <b id="pn-score">0</b></span>
+            <span>레벨 <b id="pn-level">1</b></span>
+          </div>
+          <p class="s-hint" id="pn-hint">시작을 누르세요</p>
+          <canvas id="pn-canvas" class="twcanvas" width="320" height="420"></canvas>
+          <div class="row"><button class="btn primary" id="pn-start">시작</button><button class="btn" id="pn-shoot">발사!</button></div>
+          <p class="saved" id="pn-msg"></p>
+        </div>
+
       </section>
 
       <section class="card" aria-label="전체 순위">
@@ -659,11 +672,13 @@ h2{font-size:17px;margin:0 0 12px}
     length_hard:{ label:'눈대중 길이 하드모드', high:true, unit:function(v){ return (v / 10).toFixed(1) + ' 점'; } },
     tower:{ label:'탑 쌓기', high:true, unit:function(v){ return v + ' 층'; } },
     numtap:{ label:'숫자 누르기', high:false, unit:function(v){ return (v / 1000).toFixed(2) + ' 초'; } },
-    numtap_hard:{ label:'숫자 누르기 하드모드', high:false, unit:function(v){ return (v / 1000).toFixed(2) + ' 초'; } }
+    numtap_hard:{ label:'숫자 누르기 하드모드', high:false, unit:function(v){ return (v / 1000).toFixed(2) + ' 초'; } },
+    pin:{ label:'핀 꽂기', high:true, unit:function(v){ return v + ' 개'; } },
+    pin_hard:{ label:'핀 꽂기 하드모드', high:true, unit:function(v){ return v + ' 개'; } }
   };
-  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard'];
-  var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower','numtap'];
-  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard' && m !== 'numtap_hard'; });
+  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard','pin','pin_hard'];
+  var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower','numtap','pin'];
+  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard' && m !== 'numtap_hard' && m !== 'pin_hard'; });
   function isHigh(m){ return GAMES[m].high; }
   function fmt(m, v){ return GAMES[m].unit(v); }
 
@@ -843,8 +858,8 @@ h2{font-size:17px;margin:0 0 12px}
     });
   }
   buildTabs($('#mode-tabs'), 'mode', function(m){ setMode(m); }, PLAY_MODES);
-  var HARD_OF = { catch:'catch_hard', memory:'memory_hard', length:'length_hard', numtap:'numtap_hard' };
-  var BASE_OF = { catch_hard:'catch', memory_hard:'memory', length_hard:'length', numtap_hard:'numtap' };
+  var HARD_OF = { catch:'catch_hard', memory:'memory_hard', length:'length_hard', numtap:'numtap_hard', pin:'pin_hard' };
+  var BASE_OF = { catch_hard:'catch', memory_hard:'memory', length_hard:'length', numtap_hard:'numtap', pin_hard:'pin' };
   function syncSub(tabsId, attr, subId, cur){
     var base = BASE_OF[cur] || cur;
     selectTab($(tabsId), attr, base);
@@ -1651,6 +1666,152 @@ h2{font-size:17px;margin:0 0 12px}
   $('#nt-start').addEventListener('click', ntStart);
   ntIdle();
 
+  /* ---------- 핀 꽂기 ---------- */
+  var PN = null, pnHardOn = false;
+  var PN_W = 320, PN_H = 420, PN_CX = 160, PN_CY = 160, PN_R = 34, PN_L = 62, PN_HEAD = 8, PN_MIN = 0.19, PN_TAU = Math.PI * 2;
+  function makePN(){
+    return { running:false, hard:false, level:1, score:0, need:0, placed:0, pins:[], rot:0, dir:1, w:1.6, shot:null, ready:true,
+             raf:0, last:0, flash:0, pause:0 };
+  }
+  PN = makePN();
+  // 레벨별 설정: 처음 꽂힌 핀 수, 꽂아야 하는 수, 돌아가는 속도, 방향이 바뀌는 간격
+  function pnConf(hard, lv){
+    if (hard) return { init: Math.min(4 + lv, 12), need: Math.min(5 + lv, 10), w: Math.min(2.0 + 0.15 * lv, 4.2), flip: lv < 2 ? 0 : 3 };
+    return { init: Math.min(2 + lv, 10), need: Math.min(4 + lv, 10), w: Math.min(1.4 + 0.12 * lv, 3.4), flip: lv < 3 ? 0 : 4 };
+  }
+  function pnNorm(a){ a = a % PN_TAU; return a < 0 ? a + PN_TAU : a; }
+  function pnAngDiff(a, b){ var d = Math.abs(pnNorm(a) - pnNorm(b)); return d > Math.PI ? PN_TAU - d : d; }
+  function pnSetup(){
+    var c = pnConf(PN.hard, PN.level);
+    PN.need = c.need; PN.placed = 0; PN.w = c.w; PN.pins = []; PN.shot = null; PN.ready = true;
+    var base = Math.random() * PN_TAU;
+    for (var i = 0; i < c.init; i++){
+      PN.pins.push({ a: pnNorm(base + i * (PN_TAU / c.init) + (Math.random() - 0.5) * 0.2), mine: false });
+    }
+    $('#pn-level').textContent = PN.level;
+  }
+  function pnDraw(){
+    var cv = $('#pn-canvas'), ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, PN_W, PN_H);
+    ctx.fillStyle = 'rgba(120,125,150,.18)'; ctx.fillRect(0, 0, PN_W, PN_H);
+    // 꽂힌 핀
+    PN.pins.forEach(function(p){
+      var ang = p.a + PN.rot, ca = Math.cos(ang), sa = Math.sin(ang);
+      var x1 = PN_CX + PN_R * ca, y1 = PN_CY + PN_R * sa, x2 = PN_CX + (PN_R + PN_L) * ca, y2 = PN_CY + (PN_R + PN_L) * sa;
+      ctx.strokeStyle = p.mine ? '#e4572e' : '#7b8199'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.fillStyle = p.mine ? '#e4572e' : '#7b8199';
+      ctx.beginPath(); ctx.arc(x2, y2, PN_HEAD, 0, PN_TAU); ctx.fill();
+    });
+    // 가운데 원 + 남은 핀 수
+    ctx.fillStyle = PN.flash > 0 ? '#e4572e' : '#2c3b6e';
+    ctx.beginPath(); ctx.arc(PN_CX, PN_CY, PN_R, 0, PN_TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(Math.max(0, PN.need - PN.placed)), PN_CX, PN_CY + 1);
+    // 날아가는 핀 / 준비된 핀
+    var hy = PN.shot ? PN.shot.y : PN_H - 60;
+    if (PN.ready || PN.shot){
+      ctx.strokeStyle = '#e4572e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(PN_CX, hy); ctx.lineTo(PN_CX, hy + PN_L); ctx.stroke();
+      ctx.fillStyle = '#e4572e'; ctx.beginPath(); ctx.arc(PN_CX, hy, PN_HEAD, 0, PN_TAU); ctx.fill();
+    }
+  }
+  function pnIdle(){
+    cancelAnimationFrame(PN.raf);
+    PN = makePN(); PN.hard = pnHardOn; PN.need = pnConf(pnHardOn, 1).need;
+    pnSetup(); pnDraw();
+    $('#pn-score').textContent = '0';
+    $('#pn-hint').textContent = '시작을 누르세요';
+    $('#pn-start').disabled = false; $('#pn-start').textContent = '시작';
+    $('#pn-shoot').disabled = true;
+    $('#pn-msg').textContent = ''; $('#pn-msg').className = 'saved';
+    if (RULE) $('#rule').textContent = pnHardOn ? RULE.pin_hard : RULE.pin;   // 처음 불러올 때는 RULE 이 아직 없어요
+  }
+  function pnStart(){
+    if (PN.running) return;
+    cancelAnimationFrame(PN.raf);
+    PN = makePN(); PN.running = true; PN.hard = pnHardOn;
+    pnSetup();
+    PN.last = performance.now();
+    $('#pn-score').textContent = '0';
+    $('#pn-hint').textContent = '화면을 눌러서 핀을 꽂으세요!';
+    $('#pn-start').disabled = true; $('#pn-shoot').disabled = false;
+    $('#pn-msg').textContent = ''; $('#pn-msg').className = 'saved';
+    PN.raf = requestAnimationFrame(pnLoop);
+  }
+  function pnLoop(now){
+    if (!PN.running) return;
+    var dt = Math.min(50, now - PN.last) / 1000; PN.last = now;
+    if (PN.pause > 0){
+      PN.pause -= dt;
+      if (PN.pause <= 0){ PN.level++; pnSetup(); $('#pn-hint').textContent = '레벨 ' + PN.level + '!'; }
+    } else {
+      PN.rot += PN.dir * PN.w * dt;
+      if (PN.flash > 0) PN.flash -= dt;
+      if (PN.shot){
+        PN.shot.y -= 1100 * dt;
+        if (PN.shot.y <= PN_CY + PN_R + PN_L) pnStick();
+      }
+    }
+    pnDraw();
+    if (PN.running) PN.raf = requestAnimationFrame(pnLoop);
+  }
+  function pnShoot(){
+    if (!PN.running || PN.shot || !PN.ready || PN.pause > 0) return;
+    PN.shot = { y: PN_H - 60 };
+    PN.ready = false;
+  }
+  function pnStick(){
+    PN.shot = null;
+    var a = pnNorm(Math.PI / 2 - PN.rot);               // 아래쪽에서 오는 핀이 꽂히는 자리 (원 기준 각도)
+    for (var i = 0; i < PN.pins.length; i++){
+      if (pnAngDiff(a, PN.pins[i].a) < PN_MIN){ PN.flash = 0.3; pnEnd('hit'); return; }
+    }
+    PN.pins.push({ a: a, mine: true });
+    PN.placed++; PN.score++;
+    $('#pn-score').textContent = PN.score;
+    var c = pnConf(PN.hard, PN.level);
+    if (c.flip && PN.placed % c.flip === 0) PN.dir = -PN.dir;
+    if (PN.placed >= PN.need){
+      PN.pause = 0.8;
+      $('#pn-hint').textContent = '레벨 클리어! 🎉';
+    }
+    setTimeout(function(){ if (PN.running) PN.ready = true; }, 90);
+  }
+  function pnEnd(reason){
+    if (!PN.running) return;
+    PN.running = false;
+    cancelAnimationFrame(PN.raf);
+    pnDraw();
+    var score = Math.min(PN.score, 9999);
+    $('#pn-start').disabled = false; $('#pn-start').textContent = '다시 시작';
+    $('#pn-shoot').disabled = true;
+    $('#pn-hint').textContent = reason === 'hit' ? '핀이 부딪혔어요!' : '끝냈어요.';
+    if (score > 0) saveResult(PN.hard ? 'pin_hard' : 'pin', score, null, $('#pn-msg'), '핀 ' + score + '개 (레벨 ' + PN.level + ')');
+  }
+  function pnSetDiff(hard){
+    if (PN.running) return;
+    pnHardOn = hard;
+    document.querySelectorAll('#pn-diff .tab').forEach(function(b){
+      b.setAttribute('aria-selected', String((b.dataset.diff === 'hard') === hard));
+    });
+    pnIdle();
+  }
+  document.querySelectorAll('#pn-diff .tab').forEach(function(b){
+    b.addEventListener('click', function(){ pnSetDiff(b.dataset.diff === 'hard'); });
+  });
+  (function(){
+    var cv = $('#pn-canvas'), bt = $('#pn-shoot');
+    cv.addEventListener('pointerdown', function(e){ e.preventDefault(); pnShoot(); });
+    bt.addEventListener('pointerdown', function(e){ e.preventDefault(); pnShoot(); });
+    document.addEventListener('keydown', function(e){
+      if (panel !== 'home' || mode !== 'pin' || !PN.running) return;
+      if (e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); pnShoot(); }
+    });
+  })();
+  $('#pn-start').addEventListener('click', pnStart);
+  pnIdle();
+
   /* ---------- 게임 고르기 ---------- */
   var RULE = {
     react: '초록색으로 바뀌면 최대한 빨리 누르세요. 너무 빨리 누르면 실격입니다. 점수는 짧을수록 좋아요.',
@@ -1672,14 +1833,16 @@ h2{font-size:17px;margin:0 0 12px}
     length_hard: '하드모드예요. 선이 0.7초만 보이고, 오차가 있으면 감점이 2배예요(오차 3.4%면 93.2점). 한 판은 5라운드이고, 합계(최대 500점)가 기록이에요. 순위는 일반 모드와 따로 매겨져요.',
     tower: '블록이 좌우로 움직여요. 타이밍에 맞춰 눌러서 아래 블록 위에 쌓으세요. 겹치지 않은 부분은 잘려 나가서 점점 좁아지고, 완전히 빗나가면 끝나요. 층수가 기록이고, 올라갈수록 빨라져요.',
     numtap: '1부터 순서대로 숫자를 빨리 눌러요. 시작하면 3초 카운트다운 뒤에 숫자가 나타나고 시간이 흘러요. 틀리게 누르면 시간이 0.5초 더해져요. 5×5(1~25)이고, 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나요.',
-    numtap_hard: '하드모드예요. 6×6(1~36)이고, 틀리게 누르면 시간이 1초 더해져요. 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나고, 순위는 일반 모드와 따로 매겨져요.'
+    numtap_hard: '하드모드예요. 6×6(1~36)이고, 틀리게 누르면 시간이 1초 더해져요. 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나고, 순위는 일반 모드와 따로 매겨져요.',
+    pin: '돌아가는 원에 핀을 꽂는 게임이에요. 화면을 누르면 핀이 날아가서 꽂혀요. 이미 꽂힌 핀에 닿으면 끝이에요. 원 가운데 숫자만큼 꽂으면 다음 레벨로 올라가고, 핀이 더 많아지고 더 빨라져요. 기록은 꽂은 핀 개수예요(높을수록 좋아요).',
+    pin_hard: '하드모드예요. 처음부터 꽂힌 핀이 더 많고, 더 빠르고, 돌아가는 방향이 자주 바뀌어요. 기록은 꽂은 핀 개수이고, 순위는 일반 모드와 따로 매겨져요.'
   };
   var AREA = {
     react:'#play-area', stop:'#play-area', sort:'#sort-area', mole:'#mole-area', dino:'#dino-area',
     typo:'#typo-area', shoot:'#shoot-area', rps:'#rps-area', catch:'#catch-area',
-    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area', numtap:'#nt-area', numtap_hard:'#nt-area'
+    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area', numtap:'#nt-area', numtap_hard:'#nt-area', pin:'#pn-area', pin_hard:'#pn-area'
   };
-  var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area','#tw-area','#nt-area'];
+  var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area','#tw-area','#nt-area','#pn-area'];
 
   function stopCurrent(reason){
     if (S.running) sortEnd(reason);
@@ -1696,6 +1859,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (G48 && G48.running) g48End(reason);
     if (TW && TW.running) twEnd(reason);
     if (NT && NT.running) ntEnd(reason);
+    if (PN && PN.running) pnEnd(reason);
   }
 
   function setMode(m){
@@ -1739,6 +1903,7 @@ h2{font-size:17px;margin:0 0 12px}
     if (mode === 'g2048') g48Idle();
     if (mode === 'tower') twIdle();
     if (mode === 'numtap') ntIdle();
+    if (mode === 'pin') pnIdle();
   }
 
   /* ---------- 번개 터치, 10초 딱 ---------- */
