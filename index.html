@@ -297,6 +297,7 @@ h2{font-size:17px;margin:0 0 12px}
             <div class="big" id="big">준비</div>
             <div class="hint" id="hint">눌러서 시작</div>
           </div>
+          <label class="itemtog" id="stop-item" data-item="stop_peek" hidden><input type="checkbox"> 🎒 시간 보이기 쓰기 (<b class="itemcnt">0</b>개)</label>
           <p class="saved" id="saved"></p>
         </div>
 
@@ -370,6 +371,7 @@ h2{font-size:17px;margin:0 0 12px}
           </div>
           <canvas id="b-canvas" class="game-canvas" width="360" height="320"></canvas>
           <p class="s-hint">공을 골대 쪽으로 위로 밀어 올리듯 스와이프하세요. 🔥 3연속 +1 · 5연속 +2 · 7연속 +3 · 10연속 +10 보너스</p>
+          <label class="itemtog" data-item="shoot_time"><input type="checkbox"> 🎒 추가시간 +5초 쓰기 (<b class="itemcnt">0</b>개)</label>
           <div class="row"><button class="btn primary" id="b-start">시작</button></div>
           <p class="saved" id="b-msg"></p>
         </div>
@@ -1031,7 +1033,9 @@ h2{font-size:17px;margin:0 0 12px}
   var ITEM_DESC = {
     heart_plus: '기억력 패턴을 하트 4개로 시작해요',
     view_time: '눈대중 길이에서 선이 1.5초 동안 보여요',
-    wide_basket: '쏟아진다에서 바구니가 1.3배 넓어져요'
+    wide_basket: '쏟아진다에서 바구니가 1.3배 넓어져요',
+    stop_peek: '10초 딱에서 지나가는 시간이 보여요 (1판)',
+    shoot_time: '불꽃 슈팅의 시간이 5초 늘어나요 (1판)'
   };
   function loadEcon(){
     if (!me) return Promise.resolve();
@@ -1920,7 +1924,8 @@ h2{font-size:17px;margin:0 0 12px}
 
   function resetGame(){
     clearTimeout(rtTimer);
-    phase = 'idle'; swPhase = 'idle';
+    phase = 'idle'; swPhase = 'idle'; clearInterval(swTimer);
+    $('#stop-item').hidden = mode !== 'stop';
     play.className = 'play';
     $('#saved').textContent = ''; $('#saved').className = 'saved';
     big.style.opacity = '1';
@@ -1978,23 +1983,33 @@ h2{font-size:17px;margin:0 0 12px}
       saveResult('react', ms, null, $('#saved'), ms + ' ms');
     }
   }
+  var swTimer = 0, swItem = false;
   function swPlay(){
+    if (swPhase === 'starting') return;
     if (swPhase === 'idle' || swPhase === 'done'){
-      swPhase = 'running';
-      swStart = performance.now();
-      play.className = 'play';
-      big.style.opacity = '1';
-      big.textContent = '??.???';
-      hint.textContent = '10초라고 생각되면 누르세요';
-      $('#saved').textContent = '';
+      swPhase = 'starting';
+      takeItem('stop_peek').then(function(used){
+        if (panel !== 'home' || mode !== 'stop'){ swPhase = 'idle'; return; }
+        swItem = !!used;
+        swPhase = 'running';
+        swStart = performance.now();
+        play.className = 'play';
+        big.style.opacity = '1';
+        big.textContent = used ? '0.000' : '??.???';
+        hint.textContent = used ? '시간 보이기 사용 중 · 이 판은 리그에만 기록돼요' : '10초라고 생각되면 누르세요';
+        $('#saved').textContent = '';
+        clearInterval(swTimer);
+        if (used) swTimer = setInterval(function(){ big.textContent = ((performance.now() - swStart) / 1000).toFixed(3); }, 30);
+      });
     } else if (swPhase === 'running'){
+      clearInterval(swTimer);
       var elapsed = performance.now() - swStart;
       var diff = Math.round(Math.abs(elapsed - 10000));
       swPhase = 'done';
       big.textContent = (elapsed / 1000).toFixed(3) + ' 초';
       var sign = elapsed > 10000 ? '+' : '-';
       hint.textContent = sign + diff + ' ms 차이 · 다시 하려면 누르세요';
-      saveResult('stop', diff, Math.round(elapsed), $('#saved'), sign + diff + ' ms 차이');
+      saveResult('stop', diff, Math.round(elapsed), $('#saved'), sign + diff + ' ms 차이', swItem);
     }
   }
   play.addEventListener('click', function(){
@@ -2374,7 +2389,7 @@ h2{font-size:17px;margin:0 0 12px}
   /* ---------- 불꽃 슈팅 (농구 자유투) ---------- */
   var bcv = $('#b-canvas'), bcx = bcv.getContext('2d');
   function makeBB(){
-    return { running:false, ended:false, flying:false, score:0, streak:0, left:60000, last:0, timer:0,
+    return { running:false, item:false, ended:false, flying:false, score:0, streak:0, left:60000, last:0, timer:0,
              path:[], idx:0, made:false, ball:{ x:BALL_START.x, y:BALL_START.y }, drag:null, raf:0 };
   }
   BB = makeBB();
@@ -2399,13 +2414,23 @@ h2{font-size:17px;margin:0 0 12px}
     $('#b-msg').textContent = '';
     shootDraw();
   }
+  var shootStarting = false;
   function shootStart(){
-    if (BB.running) return;
-    shootIdle();
-    BB.running = true;
-    BB.last = performance.now();
-    BB.timer = setInterval(shootTick, 100);
+    if (BB.running || shootStarting) return;
+    shootStarting = true;
     $('#b-start').disabled = true;
+    takeItem('shoot_time').then(function(used){
+      shootStarting = false;
+      if (panel !== 'home' || mode !== 'shoot') return;
+      shootIdle();
+      BB.running = true;
+      BB.item = !!used;
+      if (used){ BB.left += 5000; noteEl($('#b-msg'), '추가시간 +5초 사용 중: 이 판은 리그에만 기록돼요', 'saved'); }
+      $('#b-time').textContent = (BB.left / 1000).toFixed(1) + '초';
+      BB.last = performance.now();
+      BB.timer = setInterval(shootTick, 100);
+      $('#b-start').disabled = true;
+    });
   }
   function shootTick(){
     if (!BB.running || BB.ended) return;
@@ -2507,7 +2532,7 @@ h2{font-size:17px;margin:0 0 12px}
     $('#b-start').textContent = '다시 시작';
     var head = reason === 'time' ? '시간 종료!' : '게임을 나갔어요.';
     if (BB.score !== 0 || reason !== 'quit'){
-      saveResult('shoot', BB.score, null, $('#b-msg'), head + ' ' + BB.score + '점');
+      saveResult('shoot', BB.score, null, $('#b-msg'), head + ' ' + BB.score + '점', BB.item);
     }
   }
   $('#b-start').addEventListener('click', shootStart);
@@ -3605,9 +3630,7 @@ h2{font-size:17px;margin:0 0 12px}
   var RH_PICK = { lb:'rhythm_n1', lg:'rhythm_n1' };
   var RH_SONG = 'rhythm_n1';
   var RH = { running:false };
-
   function rhSongsOf(m){ return Object.keys(RH_SONGS).filter(function(k){ return RH_SONGS[k].mode === m; }); }
-
   function songPick(which){
     var box = $(which === 'lb' ? '#lb-song' : '#lgm-song');
     var cur = which === 'lb' ? lbMode : lgMode;
@@ -3636,7 +3659,6 @@ h2{font-size:17px;margin:0 0 12px}
     if (which === 'lb'){ lbMode = key; songPick('lb'); loadBoard(); }
     else { lgMode = key; songPick('lg'); renderLeague(); }
   }
-
   function rhSongButtons(){
     var m = RH_SONGS[RH_SONG].mode;
     document.querySelectorAll('#rh-mode .tab').forEach(function(x){ x.setAttribute('aria-selected', String(x.dataset.rh === m)); });
@@ -3651,7 +3673,6 @@ h2{font-size:17px;margin:0 0 12px}
       box.appendChild(b);
     });
   }
-
   function rhChart(song){
     var s = RH_SONGS[song], notes = [], t = 1.2;
     var beat = 60 / s.bpm, hard = s.mode === 'hard', state = s.seed;
@@ -3666,10 +3687,8 @@ h2{font-size:17px;margin:0 0 12px}
     }
     return notes;
   }
-
   function makeRH(){ return { running:false, notes:[], score:0, combo:0, start:0, raf:0, audio:null, effects:[] }; }
   RH = makeRH();
-
   function rhDraw(){
     var cv = $('#rh-canvas'), ctx = cv.getContext('2d');
     var W = cv.width, H = cv.height, hitY = H - 70;
@@ -3703,7 +3722,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#rh-combo').textContent = RH.combo;
     $('#rh-time').textContent = RH.running ? Math.max(0, (now - RH.start) / 1000).toFixed(1) + '초' : '0.0초';
   }
-
   function rhLoop(){
     if (!RH.running) return;
     var now = performance.now(), elapsed = (now - RH.start) / 1000;
@@ -3717,7 +3735,6 @@ h2{font-size:17px;margin:0 0 12px}
     if (elapsed > RH_SONGS[RH_SONG].seconds + 1){ rhEnd('done'); return; }
     RH.raf = requestAnimationFrame(rhLoop);
   }
-
   function rhTone(freq, when){
     try {
       var c = RH.audio, o = c.createOscillator(), g = c.createGain();
@@ -3728,7 +3745,6 @@ h2{font-size:17px;margin:0 0 12px}
       o.connect(g); g.connect(c.destination); o.start(when); o.stop(when + 0.5);
     } catch(e){}
   }
-
   function rhIdle(){
     cancelAnimationFrame(RH.raf);
     if (RH.audio){ try { RH.audio.close(); } catch(e){} }
@@ -3739,7 +3755,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#rh-start').disabled = false; $('#rh-start').textContent = '시작';
     $('#rh-msg').textContent = ''; $('#rh-msg').className = 'saved';
   }
-
   function rhStart(){
     if (RH.running) return;
     RH = makeRH(); RH.running = true;
@@ -3755,7 +3770,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#rh-msg').textContent = ''; $('#rh-msg').className = 'saved';
     RH.raf = requestAnimationFrame(rhLoop);
   }
-
   function rhTap(lane){
     if (!RH.running) return;
     var now = performance.now(), elapsed = (now - RH.start) / 1000, target = null, diff = 999;
@@ -3772,7 +3786,6 @@ h2{font-size:17px;margin:0 0 12px}
     if (RH.combo % 10 === 0) RH.score += 50;
     RH.effects.push({ t:now, x:lane * 90 + 45, y:350, ok:true, text:perfect ? 'PERFECT' : 'GOOD' });
   }
-
   function rhEnd(reason){
     if (!RH.running) return;
     RH.running = false;
@@ -3784,7 +3797,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#rh-hint').textContent = reason === 'done' ? '곡이 끝났어요!' : '멈췄어요.';
     if (score > 0) saveResult(RH_SONG, Math.min(score, 999999), null, $('#rh-msg'), score + '점');
   }
-
   (function(){
     var cv = $('#rh-canvas');
     cv.addEventListener('pointerdown', function(e){
