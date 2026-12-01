@@ -284,7 +284,6 @@ h2{font-size:17px;margin:0 0 12px}
         <div class="tabs" id="mode-tabs" role="tablist" style="margin-top:0"></div>
         <p class="rule" id="rule"></p>
 
-        <!-- 피아노 리듬 -->
         <div id="rhythm-area" hidden>
           <div class="g-status">
             <span>점수 <b id="r-score">0</b></span>
@@ -696,10 +695,10 @@ h2{font-size:17px;margin:0 0 12px}
     pin:{ label:'핀 꽂기', high:true, unit:function(v){ return v + ' 개'; } },
     pin_hard:{ label:'핀 꽂기 하드모드', high:true, unit:function(v){ return v + ' 개'; } },
     rhythm:{ label:'피아노 리듬', high:true, unit:function(v){ return v + ' 점'; } },
-    song1:{ label:'별빛 걸음', high:true, unit:function(v){ return v + ' 점'; } },
-    song2:{ label:'햇살 산책', high:true, unit:function(v){ return v + ' 점'; } },
-    song1_hard:{ label:'달빛 질주', high:true, unit:function(v){ return v + ' 점'; } },
-    song2_hard:{ label:'폭풍 소나타', high:true, unit:function(v){ return v + ' 점'; } }
+    rhythm_n1:{ label:'별빛 걸음', high:true, unit:function(v){ return v + ' 점'; } },
+    rhythm_n2:{ label:'햇살 산책', high:true, unit:function(v){ return v + ' 점'; } },
+    rhythm_h1:{ label:'달빛 질주', high:true, unit:function(v){ return v + ' 점'; } },
+    rhythm_h2:{ label:'폭풍 소나타', high:true, unit:function(v){ return v + ' 점'; } }
   };
   var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard','pin','pin_hard','rhythm'];
   var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower','numtap','pin','rhythm'];
@@ -891,8 +890,7 @@ h2{font-size:17px;margin:0 0 12px}
     var box = $(subId);
     if (cur === 'rhythm'){
       box.hidden = false;
-      if (subId === '#lb-sub') buildRhythmLbSub();
-      else buildRhythmLgSub();
+      if (subId === '#lb-sub') buildRhythmSub(box, 'lb'); else buildRhythmSub(box, 'lg');
       return;
     }
     box.hidden = !HARD_OF[base];
@@ -903,23 +901,13 @@ h2{font-size:17px;margin:0 0 12px}
   buildTabs($('#lb-tabs'), 'lb', function(m){ lbMode = m; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); loadBoard(); }, LB_MODES);
   $('#lb-sub').addEventListener('click', function(e){
     var b = e.target.closest('.tab'); if (!b) return;
-    if (lbMode === 'rhythm' && RHYTHM_SONGS[b.dataset.sub]){
-      rhythmLbSong = b.dataset.sub;
-      syncSub('#lb-tabs', 'lb', '#lb-sub', 'rhythm');
-      loadBoard();
-      return;
-    }
+    if (lbMode === 'rhythm') return;
     lbMode = b.dataset.sub; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); loadBoard();
   });
   buildTabs($('#lgm-tabs'), 'lgm', function(m){ lgMode = m; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); renderLeague(); }, LB_MODES);
   $('#lgm-sub').addEventListener('click', function(e){
     var b = e.target.closest('.tab'); if (!b) return;
-    if (lgMode === 'rhythm' && RHYTHM_SONGS[b.dataset.sub]){
-      rhythmLgSong = b.dataset.sub;
-      syncSub('#lgm-tabs', 'lgm', '#lgm-sub', 'rhythm');
-      renderLeague();
-      return;
-    }
+    if (lgMode === 'rhythm') return;
     lgMode = b.dataset.sub; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); renderLeague();
   });
 
@@ -1857,35 +1845,24 @@ h2{font-size:17px;margin:0 0 12px}
 
 
   /* ---------- 피아노 리듬 ---------- */
-  var RH = { running:false, notes:[], next:0, score:0, combo:0, maxCombo:0, start:0, raf:0, song:null, done:false };
+  var RH = { running:false, notes:[], next:0, score:0, combo:0, start:0, raf:0, song:null, done:false };
   var RHYTHM_SONGS = {
-    song1:{ name:'별빛 걸음', kind:'일반', bpm:92, bars:14, density:0.45, seed:7, approach:2.0 },
-    song2:{ name:'햇살 산책', kind:'일반', bpm:104, bars:14, density:0.5, seed:19, approach:1.9 },
-    song1_hard:{ name:'달빛 질주', kind:'하드', bpm:150, bars:18, density:0.85, seed:33, approach:1.3 },
-    song2_hard:{ name:'폭풍 소나타', kind:'하드', bpm:170, bars:18, density:0.95, seed:51, approach:1.15 }
+    rhythm_n1:{ name:'별빛 걸음', kind:'일반', bpm:92, bars:14, density:0.45, seed:7, approach:2.0 },
+    rhythm_n2:{ name:'햇살 산책', kind:'일반', bpm:104, bars:14, density:0.5, seed:19, approach:1.9 },
+    rhythm_h1:{ name:'달빛 질주', kind:'하드', bpm:150, bars:18, density:0.85, seed:33, approach:1.3 },
+    rhythm_h2:{ name:'폭풍 소나타', kind:'하드', bpm:170, bars:18, density:0.95, seed:51, approach:1.15 }
   };
-  var rhythmDiff = '일반';
-  var rhythmSongId = 'song1';
-  var rhythmLbDiff = '일반';
-  var rhythmLbSong = 'song1';
-  var rhythmLgDiff = '일반';
-  var rhythmLgSong = 'song1';
-
-  function rhythmSong(id){
-    return RHYTHM_SONGS[id] || RHYTHM_SONGS.song1;
-  }
+  var RHS = { diff:'일반', song:'rhythm_n1', lbDiff:'일반', lb:'rhythm_n1', lgDiff:'일반', lg:'rhythm_n1' };
 
   function rhythmNotes(song){
-    var step = 60 / song.bpm / 2;
-    var notes = [], t = 1.5, rnd = song.seed, lane = 0;
-    function nextRnd(){ rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648; }
+    var step = 60 / song.bpm / 2, notes = [], t = 1.5, rnd = song.seed, lane = 0;
+    function nr(){ rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648; }
     for (var b = 0; b < song.bars * 8; b++){
-      if (nextRnd() < song.density){
-        lane = Math.floor(nextRnd() * 4);
-        notes.push({ t: t, lane: lane, hit:false, missed:false, judge:'' });
-        if (song.kind === '하드' && nextRnd() < 0.22){
-          var l2 = (lane + 1 + Math.floor(nextRnd() * 3)) % 4;
-          notes.push({ t: t, lane: l2, hit:false, missed:false, judge:'' });
+      if (nr() < song.density){
+        lane = Math.floor(nr() * 4);
+        notes.push({ t:t, lane:lane, hit:false, missed:false, judge:'' });
+        if (song.kind === '하드' && nr() < 0.22){
+          notes.push({ t:t, lane:(lane + 1 + Math.floor(nr() * 3)) % 4, hit:false, missed:false, judge:'' });
         }
       }
       t += step;
@@ -1896,27 +1873,21 @@ h2{font-size:17px;margin:0 0 12px}
 
   function rhythmReset(){
     if (RH.raf) cancelAnimationFrame(RH.raf);
-    RH.running = false; RH.notes = []; RH.next = 0; RH.score = 0; RH.combo = 0;
-    RH.maxCombo = 0; RH.done = false; RH.song = null;
-    $('#r-score').textContent = '0';
-    $('#r-combo').textContent = '0';
-    $('#r-song').textContent = '';
-    $('#r-msg').textContent = '';
-    $('#r-msg').className = 'saved';
-    var cv = $('#r-canvas'), ctx = cv.getContext('2d');
-    ctx.clearRect(0,0,cv.width,cv.height);
+    RH.running = false; RH.notes = []; RH.next = 0; RH.score = 0; RH.combo = 0; RH.done = false;
+    $('#r-score').textContent = '0'; $('#r-combo').textContent = '0';
+    $('#r-song').textContent = ''; $('#r-msg').textContent = ''; $('#r-msg').className = 'saved';
+    var cv = $('#r-canvas'); cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
   }
 
   function rhythmStart(){
     if (RH.running) return;
-    RH.song = rhythmSong(rhythmSongId);
+    RH.songId = RHS.song;
+    RH.song = RHYTHM_SONGS[RH.songId];
     RH.notes = rhythmNotes(RH.song);
-    RH.running = true; RH.done = false;
-    RH.next = 0; RH.score = 0; RH.combo = 0; RH.maxCombo = 0;
+    RH.running = true; RH.done = false; RH.next = 0; RH.score = 0; RH.combo = 0;
     RH.start = performance.now();
     $('#r-song').textContent = '🎵 ' + RH.song.name + ' · ' + RH.song.kind;
-    $('#r-msg').textContent = '';
-    $('#r-msg').className = 'saved';
+    $('#r-msg').textContent = ''; $('#r-msg').className = 'saved';
     rhythmLoop();
   }
 
@@ -1926,16 +1897,13 @@ h2{font-size:17px;margin:0 0 12px}
     if (RH.raf) cancelAnimationFrame(RH.raf);
     var dur = (performance.now() - RH.start) / 1000;
     var cv = $('#r-canvas'), ctx = cv.getContext('2d');
-    ctx.fillStyle = '#fffdf7';
-    ctx.fillRect(0,0,cv.width,cv.height);
-    ctx.fillStyle = '#8a6a4a';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fffdf7'; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle = '#8a6a4a'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('종료!', cv.width / 2, cv.height / 2);
     $('#r-song').textContent = '종료!';
     if (reason !== 'quit' && !RH.done){
       RH.done = true;
-      saveResult(rhythmSongId, RH.score, Math.round(dur), $('#r-msg'), '🎵 ' + RH.song.name);
+      saveResult(RH.songId, RH.score, Math.round(dur), $('#r-msg'), '🎵 ' + RH.song.name);
     }
   }
 
@@ -1943,82 +1911,41 @@ h2{font-size:17px;margin:0 0 12px}
     if (!RH.running) return;
     var cv = $('#r-canvas'), ctx = cv.getContext('2d');
     var now = (performance.now() - RH.start) / 1000;
-    var approach = RH.song.approach;
-    var hitY = cv.height - 70;
-    var laneW = cv.width / 4;
-
-    ctx.fillStyle = '#fffdf7';
-    ctx.fillRect(0,0,cv.width,cv.height);
-    ctx.fillStyle = '#f7efe0';
-    ctx.fillRect(0, hitY, cv.width, cv.height - hitY);
-
-    for (var i = 0; i < 4; i++){
-      ctx.strokeStyle = 'rgba(150,120,90,.18)';
-      ctx.beginPath();
-      ctx.moveTo(i * laneW, 0);
-      ctx.lineTo(i * laneW, cv.height);
-      ctx.stroke();
-    }
-
-    ctx.strokeStyle = '#b98a5a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, hitY);
-    ctx.lineTo(cv.width, hitY);
-    ctx.stroke();
-    ctx.lineWidth = 1;
-
-    var labels = ['1','2','3','4'];
-    ctx.font = 'bold 18px sans-serif';
-    ctx.textAlign = 'center';
+    var approach = RH.song.approach, hitY = cv.height - 70, laneW = cv.width / 4, i;
+    ctx.fillStyle = '#fffdf7'; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle = '#f7efe0'; ctx.fillRect(0, hitY, cv.width, cv.height - hitY);
     for (i = 0; i < 4; i++){
-      ctx.fillStyle = '#8a6a4a';
-      ctx.fillText(labels[i], i * laneW + laneW / 2, cv.height - 18);
+      ctx.strokeStyle = 'rgba(150,120,90,.18)';
+      ctx.beginPath(); ctx.moveTo(i * laneW, 0); ctx.lineTo(i * laneW, cv.height); ctx.stroke();
     }
+    ctx.strokeStyle = '#b98a5a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, hitY); ctx.lineTo(cv.width, hitY); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#8a6a4a';
+    for (i = 0; i < 4; i++) ctx.fillText(String(i + 1), i * laneW + laneW / 2, cv.height - 18);
 
     while (RH.next < RH.notes.length && RH.notes[RH.next].t < now - 0.08){
-      var m = RH.notes[RH.next];
-      if (m.hit){
-        RH.next++;
-        continue;
-      }
-      m.missed = true;
-      m.judge = 'miss';
-      RH.next++;
-      RH.combo = 0;
-      $('#r-combo').textContent = '0';
+      var m = RH.notes[RH.next++];
+      if (!m.hit){ m.missed = true; RH.combo = 0; $('#r-combo').textContent = '0'; }
     }
-
     for (i = RH.next; i < RH.notes.length; i++){
-      var n = RH.notes[i];
-      var dt = n.t - now;
+      var n = RH.notes[i], dt = n.t - now;
       if (dt > approach) break;
       var y = hitY - (dt / approach) * (hitY - 30);
-      ctx.beginPath();
-      ctx.arc(n.lane * laneW + laneW / 2, y, 16, 0, Math.PI * 2);
-      if (n.hit){
-        ctx.fillStyle = n.judge === 'perfect' ? '#7bb661' : '#c9a227';
-      } else {
-        ctx.fillStyle = '#c8a27a';
-      }
-      ctx.fill();
-      ctx.strokeStyle = '#8a6a4a';
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(n.lane * laneW + laneW / 2, y, 16, 0, Math.PI * 2);
+      ctx.fillStyle = n.hit ? (n.judge === 'perfect' ? '#7bb661' : '#c9a227') : '#c8a27a';
+      ctx.fill(); ctx.strokeStyle = '#8a6a4a'; ctx.stroke();
     }
-
     $('#r-score').textContent = String(RH.score);
-
     if (RH.next >= RH.notes.length && now > RH.notes[RH.notes.length - 1].t + 1){
-      rhythmEnd('finish');
-      return;
+      rhythmEnd('finish'); return;
     }
     RH.raf = requestAnimationFrame(rhythmLoop);
   }
 
   function rhythmHit(lane){
     if (!RH.running) return;
-    var now = (performance.now() - RH.start) / 1000;
-    var best = -1, bestDiff = 0.3;
+    var now = (performance.now() - RH.start) / 1000, best = -1, bestDiff = 0.3;
     for (var i = RH.next; i < RH.notes.length; i++){
       var n = RH.notes[i];
       if (n.t - now > 0.3) break;
@@ -2026,161 +1953,71 @@ h2{font-size:17px;margin:0 0 12px}
       var diff = Math.abs(n.t - now);
       if (diff < bestDiff){ bestDiff = diff; best = i; }
     }
-    if (best >= 0){
-      var n = RH.notes[best];
-      n.hit = true;
-      if (bestDiff <= 0.12){
-        n.judge = 'perfect';
-        RH.score += 100;
-      } else {
-        n.judge = 'good';
-        RH.score += 60;
-      }
-      RH.combo++;
-      if (RH.combo > RH.maxCombo) RH.maxCombo = RH.combo;
-      if (RH.combo % 10 === 0) RH.score += 50;
-      $('#r-combo').textContent = String(RH.combo);
-      rhythmBeep(lane);
-    }
-  }
-
-  function rhythmBeep(lane){
+    if (best < 0) return;
+    var h = RH.notes[best]; h.hit = true;
+    if (bestDiff <= 0.12){ h.judge = 'perfect'; RH.score += 100; }
+    else { h.judge = 'good'; RH.score += 60; }
+    RH.combo++;
+    if (RH.combo % 10 === 0) RH.score += 50;
+    $('#r-combo').textContent = String(RH.combo);
     try{
-      var ac = rhythmBeep.ac || (rhythmBeep.ac = new (window.AudioContext || window.webkitAudioContext)());
+      var ac = rhythmHit.ac || (rhythmHit.ac = new (window.AudioContext || window.webkitAudioContext)());
       var o = ac.createOscillator(), g = ac.createGain();
-      var freq = [261.63, 329.63, 392.0, 523.25][lane];
-      o.type = 'triangle';
-      o.frequency.value = freq;
-      g.gain.value = 0.12;
-      o.connect(g); g.connect(ac.destination);
-      o.start();
-      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.25);
-      o.stop(ac.currentTime + 0.26);
+      o.type = 'triangle'; o.frequency.value = [261.63, 329.63, 392.0, 523.25][lane];
+      g.gain.value = 0.12; o.connect(g); g.connect(ac.destination); o.start();
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.25); o.stop(ac.currentTime + 0.26);
     }catch(e){}
   }
 
-  function buildRhythmTabs(){
-    var diffBox = $('#r-diff-tabs');
-    var songBox = $('#r-song-tabs');
-    diffBox.innerHTML = '';
-    songBox.innerHTML = '';
-
-    ['일반','하드'].forEach(function(kind){
-      var b = document.createElement('button');
-      b.className = 'tab';
-      b.dataset.diff = kind;
-      b.textContent = kind;
-      b.addEventListener('click', function(){
-        rhythmDiff = kind;
-        diffBox.querySelectorAll('.tab').forEach(function(x){
-          x.setAttribute('aria-selected', String(x.dataset.diff === kind));
+  function rhythmTwoRows(box, getDiff, setDiff, getSong, setSong, onChange){
+    box.innerHTML = '';
+    var dRow = document.createElement('div'); dRow.className = 'tabs';
+    var sRow = document.createElement('div'); sRow.className = 'tabs'; sRow.style.marginTop = '6px';
+    function fillSongs(){
+      sRow.innerHTML = '';
+      var ids = Object.keys(RHYTHM_SONGS).filter(function(id){ return RHYTHM_SONGS[id].kind === getDiff(); });
+      if (ids.indexOf(getSong()) < 0) setSong(ids[0]);
+      ids.forEach(function(id){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'tab';
+        b.textContent = RHYTHM_SONGS[id].name;
+        b.setAttribute('aria-selected', String(id === getSong()));
+        b.addEventListener('click', function(ev){
+          ev.stopPropagation(); setSong(id);
+          sRow.querySelectorAll('.tab').forEach(function(x){ x.setAttribute('aria-selected', String(x === b)); });
+          onChange();
         });
-        buildRhythmSongTabs();
+        sRow.appendChild(b);
       });
-      diffBox.appendChild(b);
+    }
+    ['일반','하드'].forEach(function(kind){
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'tab';
+      b.textContent = kind; b.setAttribute('aria-selected', String(kind === getDiff()));
+      b.addEventListener('click', function(ev){
+        ev.stopPropagation(); setDiff(kind);
+        dRow.querySelectorAll('.tab').forEach(function(x){ x.setAttribute('aria-selected', String(x === b)); });
+        fillSongs(); onChange();
+      });
+      dRow.appendChild(b);
     });
-    diffBox.querySelector('.tab').setAttribute('aria-selected','true');
-
-    buildRhythmSongTabs();
+    box.appendChild(dRow); box.appendChild(sRow); fillSongs();
   }
 
-  function buildRhythmSongTabs(){
-    var songBox = $('#r-song-tabs');
-    songBox.innerHTML = '';
-    Object.keys(RHYTHM_SONGS).forEach(function(id){
-      var sg = RHYTHM_SONGS[id];
-      if (sg.kind !== rhythmDiff) return;
-      var b = document.createElement('button');
-      b.className = 'tab';
-      b.dataset.song = id;
-      b.textContent = sg.name;
-      b.addEventListener('click', function(){
-        rhythmSongId = id;
-        songBox.querySelectorAll('.tab').forEach(function(x){
-          x.setAttribute('aria-selected', String(x.dataset.song === id));
-        });
-      });
-      songBox.appendChild(b);
-    });
-    var first = songBox.querySelector('.tab');
-    if (first){
-      first.setAttribute('aria-selected','true');
-      rhythmSongId = first.dataset.song;
+  function buildRhythmSub(box, which){
+    if (which === 'lb'){
+      rhythmTwoRows(box, function(){ return RHS.lbDiff; }, function(v){ RHS.lbDiff = v; },
+        function(){ return RHS.lb; }, function(v){ RHS.lb = v; }, loadBoard);
+    } else {
+      rhythmTwoRows(box, function(){ return RHS.lgDiff; }, function(v){ RHS.lgDiff = v; },
+        function(){ return RHS.lg; }, function(v){ RHS.lg = v; }, renderLeague);
     }
   }
 
-  function buildRhythmLbSub(){
-    var box = $('#lb-sub');
-    box.innerHTML = '';
-    var diffRow = document.createElement('div');
-    diffRow.className = 'tabs';
-    var songRow = document.createElement('div');
-    songRow.className = 'tabs';
-    ['일반','하드'].forEach(function(kind){
-      var b = document.createElement('button');
-      b.className = 'rtab';
-      b.textContent = kind;
-      if (kind === rhythmLbDiff) b.setAttribute('aria-selected','true');
-      b.addEventListener('click', function(){
-        rhythmLbDiff = kind;
-        diffRow.querySelectorAll('.rtab').forEach(function(x){
-          x.setAttribute('aria-selected', String(x.textContent === kind));
-        });
-        fillRhythmLbSongs(songRow, rhythmLbDiff, function(id){ rhythmLbSong = id; loadBoard(); }, rhythmLbSong);
-      });
-      diffRow.appendChild(b);
-    });
-    box.appendChild(diffRow);
-    box.appendChild(songRow);
-    fillRhythmLbSongs(songRow, rhythmLbDiff, function(id){ rhythmLbSong = id; loadBoard(); }, rhythmLbSong);
-  }
-
-  function buildRhythmLgSub(){
-    var box = $('#lgm-sub');
-    box.innerHTML = '';
-    var diffRow = document.createElement('div');
-    diffRow.className = 'tabs';
-    var songRow = document.createElement('div');
-    songRow.className = 'tabs';
-    ['일반','하드'].forEach(function(kind){
-      var b = document.createElement('button');
-      b.className = 'rtab';
-      b.textContent = kind;
-      if (kind === rhythmLgDiff) b.setAttribute('aria-selected','true');
-      b.addEventListener('click', function(){
-        rhythmLgDiff = kind;
-        diffRow.querySelectorAll('.rtab').forEach(function(x){
-          x.setAttribute('aria-selected', String(x.textContent === kind));
-        });
-        fillRhythmLbSongs(songRow, rhythmLgDiff, function(id){ rhythmLgSong = id; renderLeague(); }, rhythmLgSong);
-      });
-      diffRow.appendChild(b);
-    });
-    box.appendChild(diffRow);
-    box.appendChild(songRow);
-    fillRhythmLbSongs(songRow, rhythmLgDiff, function(id){ rhythmLgSong = id; renderLeague(); }, rhythmLgSong);
-  }
-
-  function fillRhythmLbSongs(box, kind, onPick, current){
-    box.innerHTML = '';
-    Object.keys(RHYTHM_SONGS).forEach(function(id){
-      var sg = RHYTHM_SONGS[id];
-      if (sg.kind !== kind) return;
-      var b = document.createElement('button');
-      b.className = 'tab';
-      b.dataset.sub = id;
-      b.textContent = sg.name;
-      if (id === current) b.setAttribute('aria-selected','true');
-      b.addEventListener('click', function(){ onPick(id); });
-      box.appendChild(b);
-    });
-    var first = box.querySelector('.tab');
-    if (first && !box.querySelector('.tab[aria-selected="true"]')){
-      first.setAttribute('aria-selected','true');
-    }
-  }
-
-  buildRhythmTabs();
+  rhythmTwoRows($('#r-diff-tabs'), function(){ return RHS.diff; }, function(v){ RHS.diff = v; },
+    function(){ return RHS.song; }, function(v){ RHS.song = v; }, function(){});
+  (function(){
+    var box = $('#r-diff-tabs'), dRow = box.children[0], sRow = box.children[1];
+    $('#r-song-tabs').appendChild(sRow);
+  })();
 
   $('#r-start').addEventListener('click', rhythmStart);
   document.querySelectorAll('#rhythm-area .sbtn').forEach(function(b){
@@ -2188,8 +2025,7 @@ h2{font-size:17px;margin:0 0 12px}
   });
   document.addEventListener('keydown', function(e){
     if (mode !== 'rhythm') return;
-    var map = { '1':0, '2':1, '3':2, '4':3 };
-    var lane = map[e.key];
+    var lane = { '1':0, '2':1, '3':2, '4':3 }[e.key];
     if (lane !== undefined){ e.preventDefault(); rhythmHit(lane); }
   });
 
@@ -2217,7 +2053,7 @@ h2{font-size:17px;margin:0 0 12px}
     numtap_hard: '하드모드예요. 6×6(1~36)이고, 틀리게 누르면 시간이 1초 더해져요. 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나고, 순위는 일반 모드와 따로 매겨져요.',
     pin: '돌아가는 원에 핀을 꽂는 게임이에요. 화면을 누르면 핀이 날아가서 꽂혀요. 이미 꽂힌 핀에 닿으면 끝이에요. 원 가운데 숫자만큼 꽂으면 다음 레벨로 올라가고, 핀이 더 많아지고 더 빨라져요. 기록은 꽂은 핀 개수예요(높을수록 좋아요).',
     pin_hard: '하드모드예요. 처음부터 꽂힌 핀이 더 많고, 더 빠르고, 돌아가는 방향이 자주 바뀌어요. 기록은 꽂은 핀 개수이고, 순위는 일반 모드와 따로 매겨져요.',
-    rhythm: '피아노 리듬게임이에요. 먼저 난도(일반/하드)를 고르면 그 난도의 곡만 나와요. 곡을 고른 뒤 시작하세요. 원이 선을 지나가기 전에 같은 번호 버튼(1 · 2 · 3 · 4)을 누르세요. 선에 아주 가까우면 퍼펙트 100점, 그 외 성공은 굿 60점이에요. 원이 선 아래로 지나가면 미스이고 콤보가 끊겨요. 10콤보마다 50점 보너스가 있어요. 랭킹과 리그는 피아노 리듬 안에서 난도와 곡을 고를 수 있어요.'
+    rhythm: '피아노 리듬게임이에요. 난도(일반/하드)를 고르면 그 난도의 곡이 나와요. 곡을 고르고 시작하세요. 원이 선에 닿을 때 같은 번호 버튼(1 · 2 · 3 · 4)을 누르세요. 퍼펙트 100점, 굿 60점, 미스 0점이고 10콤보마다 50점 보너스예요.'
   };
   var AREA = {
     react:'#play-area', stop:'#play-area', sort:'#sort-area', mole:'#mole-area', dino:'#dino-area',
@@ -3580,7 +3416,7 @@ h2{font-size:17px;margin:0 0 12px}
   /* ---------- 전체 순위 ---------- */
   function loadBoard(){
     var req = lbMode;
-    var m = req === 'rhythm' ? rhythmLbSong : req;
+    var m = req === 'rhythm' ? RHS.lb : req;
     var r = rangeOf(lbPeriod);
     var q = db.from('scores').select('no,name,score,created_at').eq('mode', m);
     if (r.from !== null) q = q.gte('created_at', new Date(r.from).toISOString());
@@ -3659,7 +3495,7 @@ h2{font-size:17px;margin:0 0 12px}
 
   function renderLeague(){
     if (!league) return;
-    var m = lgMode === 'rhythm' ? rhythmLgSong : lgMode, cur = league.cur;
+    var m = lgMode === 'rhythm' ? RHS.lg : lgMode, cur = league.cur;
     $('#lg-sport').textContent = GAMES[m].label + ' 리그';
     $('#lg-cur-range').textContent = weekRange(weekMonday(0)) + ' · 진행 중';
 
