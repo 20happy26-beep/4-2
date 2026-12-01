@@ -246,6 +246,7 @@ h2{font-size:17px;margin:0 0 12px}
 .rh-song{padding:10px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:700;cursor:pointer}
 .rh-song[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .rh-key{padding:22px 4px}
+.rh-pick{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -541,7 +542,7 @@ h2{font-size:17px;margin:0 0 12px}
             <button class="sbtn rh-key" data-lane="2">3</button>
             <button class="sbtn rh-key" data-lane="3">4</button>
           </div>
-          <p class="s-hint" id="rh-hint">아래에서 곡을 고르세요. 노트가 선에 닿을 때 해당 줄을 누르세요.</p>
+          <p class="s-hint" id="rh-hint">곡을 고른 뒤 시작을 누르세요.</p>
           <div class="tabs" id="rh-songs"></div>
           <div class="row"><button class="btn primary" id="rh-start">시작</button></div>
           <p class="saved" id="rh-msg"></p>
@@ -562,7 +563,7 @@ h2{font-size:17px;margin:0 0 12px}
           </select>
         </div>
         <div class="tabs" id="lb-tabs" role="tablist" style="margin-top:12px"></div>
-        <div class="tabs" id="lb-song" hidden style="margin-top:8px"></div>
+        <div class="rh-pick" id="lb-song" hidden></div>
         <div class="tabs" id="lb-sub" hidden style="margin-top:8px"><button class="tab" data-sub="catch" aria-selected="true">일반</button><button class="tab" data-sub="catch_hard" aria-selected="false">하드모드</button></div>
         <div class="podium" id="podium"></div>
         <p class="empty" id="empty" hidden></p>
@@ -574,7 +575,7 @@ h2{font-size:17px;margin:0 0 12px}
     <div id="panel-league" hidden style="display:flex;flex-direction:column;gap:20px">
       <section class="card" aria-label="리그">
         <div class="tabs" id="lgm-tabs" role="tablist" style="margin-top:0"></div>
-        <div class="tabs" id="lgm-song" hidden style="margin-top:8px"></div>
+        <div class="rh-pick" id="lgm-song" hidden></div>
         <div class="tabs" id="lgm-sub" hidden style="margin-top:8px"><button class="tab" data-sub="catch" aria-selected="true">일반</button><button class="tab" data-sub="catch_hard" aria-selected="false">하드모드</button></div>
         <div class="head-row" style="margin-top:14px">
           <h2 id="lg-sport" style="margin:0">리그</h2>
@@ -709,14 +710,14 @@ h2{font-size:17px;margin:0 0 12px}
     pin:{ label:'핀 꽂기', high:true, unit:function(v){ return v + ' 개'; } },
     pin_hard:{ label:'핀 꽂기 하드모드', high:true, unit:function(v){ return v + ' 개'; } },
     rhythm:{ label:'피아노 리듬', high:true, unit:function(v){ return v + ' 점'; } },
-    rhythm_n1:{ label:'별빛 산책 · 일반', high:true, unit:function(v){ return v + ' 점'; } },
-    rhythm_n2:{ label:'햇살 놀이 · 일반', high:true, unit:function(v){ return v + ' 점'; } },
-    rhythm_h1:{ label:'번개 질주 · 하드', high:true, unit:function(v){ return v + ' 점'; } },
-    rhythm_h2:{ label:'심야 추격 · 하드', high:true, unit:function(v){ return v + ' 점'; } }
+    rhythm_n1:{ label:'별빛 산책', high:true, unit:function(v){ return v + ' 점'; } },
+    rhythm_n2:{ label:'햇살 놀이', high:true, unit:function(v){ return v + ' 점'; } },
+    rhythm_h1:{ label:'번개 질주', high:true, unit:function(v){ return v + ' 점'; } },
+    rhythm_h2:{ label:'심야 추격', high:true, unit:function(v){ return v + ' 점'; } }
   };
-  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard','pin','pin_hard','rhythm'];
+  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard','pin','pin_hard','rhythm_n1','rhythm_n2','rhythm_h1','rhythm_h2'];
   var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower','numtap','pin','rhythm'];
-  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard' && m !== 'numtap_hard' && m !== 'pin_hard'; });
+  var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard' && m !== 'numtap_hard' && m !== 'pin_hard' && m.indexOf('rhythm_') !== 0; }).concat(['rhythm']);
   function isHigh(m){ return GAMES[m].high; }
   function fmt(m, v){ return GAMES[m].unit(v); }
 
@@ -897,7 +898,7 @@ h2{font-size:17px;margin:0 0 12px}
   }
   buildTabs($('#mode-tabs'), 'mode', function(m){ setMode(m); }, PLAY_MODES);
   var HARD_OF = { catch:'catch_hard', memory:'memory_hard', length:'length_hard', numtap:'numtap_hard', pin:'pin_hard' };
-  var BASE_OF = { catch_hard:'catch', memory_hard:'memory', length_hard:'length', numtap_hard:'numtap', pin_hard:'pin' };
+  var BASE_OF = { rhythm_n1:'rhythm', rhythm_n2:'rhythm', rhythm_h1:'rhythm', rhythm_h2:'rhythm', catch_hard:'catch', memory_hard:'memory', length_hard:'length', numtap_hard:'numtap', pin_hard:'pin' };
   function syncSub(tabsId, attr, subId, cur){
     var base = BASE_OF[cur] || cur;
     selectTab($(tabsId), attr, base);
@@ -907,12 +908,12 @@ h2{font-size:17px;margin:0 0 12px}
     if (HARD_OF[base]){ bs[0].dataset.sub = base; bs[1].dataset.sub = HARD_OF[base]; }
     bs.forEach(function(b){ b.setAttribute('aria-selected', String(b.dataset.sub === cur)); });
   }
-  buildTabs($('#lb-tabs'), 'lb', function(m){ lbMode = m; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); updateSongPick('#lb-song', m, function(song){ lbMode = song; updateSongPick('#lb-song', song, null); loadBoard(); }); loadBoard(); }, LB_MODES);
+  buildTabs($('#lb-tabs'), 'lb', function(m){ lbMode = (m === 'rhythm') ? RH_PICK.lb : m; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); songPick('lb'); loadBoard(); }, LB_MODES);
   $('#lb-sub').addEventListener('click', function(e){
     var b = e.target.closest('.tab'); if (!b) return;
     lbMode = b.dataset.sub; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); loadBoard();
   });
-  buildTabs($('#lgm-tabs'), 'lgm', function(m){ lgMode = m; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); updateSongPick('#lgm-song', m, function(song){ lgMode = song; updateSongPick('#lgm-song', song, null); renderLeague(); }); renderLeague(); }, LB_MODES);
+  buildTabs($('#lgm-tabs'), 'lgm', function(m){ lgMode = (m === 'rhythm') ? RH_PICK.lg : m; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); songPick('lg'); renderLeague(); }, LB_MODES);
   $('#lgm-sub').addEventListener('click', function(e){
     var b = e.target.closest('.tab'); if (!b) return;
     lgMode = b.dataset.sub; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); renderLeague();
@@ -1873,9 +1874,8 @@ h2{font-size:17px;margin:0 0 12px}
     numtap: '1부터 순서대로 숫자를 빨리 눌러요. 시작하면 3초 카운트다운 뒤에 숫자가 나타나고 시간이 흘러요. 틀리게 누르면 시간이 0.5초 더해져요. 5×5(1~25)이고, 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나요.',
     numtap_hard: '하드모드예요. 6×6(1~36)이고, 틀리게 누르면 시간이 1초 더해져요. 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나고, 순위는 일반 모드와 따로 매겨져요.',
     pin: '돌아가는 원에 핀을 꽂는 게임이에요. 화면을 누르면 핀이 날아가서 꽂혀요. 이미 꽂힌 핀에 닿으면 끝이에요. 원 가운데 숫자만큼 꽂으면 다음 레벨로 올라가고, 핀이 더 많아지고 더 빨라져요. 기록은 꽂은 핀 개수예요(높을수록 좋아요).',
-    pin_hard: '하드모드예요. 처음부터 꽂힌 핀이 더 많고, 더 빠르고, 돌아가는 방향이 자주 바뀌어요. 기록은 꽂은 핀 개수이고, 순위는 일반 모드와 따로 매겨져요.'
-,
-    rhythm: '피아노 리듬에서는 일반 또는 하드모드를 고르고, 곡을 선택하세요. 노트가 아래 선에 닿을 때 같은 번호 줄을 누르세요. Perfect는 100점, Good는 60점이에요. 콤보가 10개마다 50점 보너스를 받아요.'
+    pin_hard: '하드모드예요. 처음부터 꽂힌 핀이 더 많고, 더 빠르고, 돌아가는 방향이 자주 바뀌어요. 기록은 꽂은 핀 개수이고, 순위는 일반 모드와 따로 매겨져요.',
+    rhythm: '일반 또는 하드모드를 고르고 곡을 선택하세요. 노트가 초록 선에 닿을 때 같은 번호 줄을 누르세요. Perfect 100점, Good 60점, 콤보 10개마다 +50점이에요. 순위와 리그는 곡마다 따로 매겨져요.'
   };
   var AREA = {
     react:'#play-area', stop:'#play-area', sort:'#sort-area', mole:'#mole-area', dino:'#dino-area',
@@ -3595,7 +3595,6 @@ h2{font-size:17px;margin:0 0 12px}
     showEntry();
   }
   /* ---------- 피아노 리듬 ---------- */
-  var RH = null;
   var RH_SONGS = {
     rhythm_n1:{ name:'별빛 산책', mode:'normal', seconds:36, bpm:96, seed:11 },
     rhythm_n2:{ name:'햇살 놀이', mode:'normal', seconds:40, bpm:104, seed:22 },
@@ -3603,57 +3602,72 @@ h2{font-size:17px;margin:0 0 12px}
     rhythm_h2:{ name:'심야 추격', mode:'hard', seconds:45, bpm:144, seed:44 }
   };
   var RH_NOTES = [261.63, 329.63, 392.00, 523.25];
+  var RH_PICK = { lb:'rhythm_n1', lg:'rhythm_n1' };
+  var RH_SONG = 'rhythm_n1';
+  var RH = { running:false };
 
-  function updateSongPick(boxId, current, onPick){
-    var box = $(boxId); if (!box) return;
-    var show = current === 'rhythm';
-    box.hidden = !show;
-    box.innerHTML = '';
-    if (!show) return;
-    Object.keys(RH_SONGS).forEach(function(key){
-      var s = RH_SONGS[key];
-      var b = document.createElement('button');
-      b.className = 'tab';
-      b.setAttribute('role','tab');
-      b.setAttribute('aria-selected','false');
-      b.textContent = s.name + ' · ' + (s.mode === 'normal' ? '일반' : '하드');
-      b.addEventListener('click', function(){ onPick(key); });
-      box.appendChild(b);
+  function rhSongsOf(m){ return Object.keys(RH_SONGS).filter(function(k){ return RH_SONGS[k].mode === m; }); }
+
+  function songPick(which){
+    var box = $(which === 'lb' ? '#lb-song' : '#lgm-song');
+    var cur = which === 'lb' ? lbMode : lgMode;
+    var on = !!RH_SONGS[cur];
+    box.hidden = !on; box.innerHTML = '';
+    if (!on) return;
+    RH_PICK[which] = cur;
+    var curMode = RH_SONGS[cur].mode;
+    var modeRow = document.createElement('div'); modeRow.className = 'tabs';
+    [['normal','일반'],['hard','하드모드']].forEach(function(p){
+      var b = document.createElement('button'); b.className = 'tab';
+      b.setAttribute('aria-selected', String(curMode === p[0])); b.textContent = p[1];
+      b.addEventListener('click', function(){ pickSong(which, rhSongsOf(p[0])[0]); });
+      modeRow.appendChild(b);
     });
+    var songRow = document.createElement('div'); songRow.className = 'tabs';
+    rhSongsOf(curMode).forEach(function(k){
+      var b = document.createElement('button'); b.className = 'tab';
+      b.setAttribute('aria-selected', String(k === cur)); b.textContent = RH_SONGS[k].name;
+      b.addEventListener('click', function(){ pickSong(which, k); });
+      songRow.appendChild(b);
+    });
+    box.appendChild(modeRow); box.appendChild(songRow);
+  }
+  function pickSong(which, key){
+    if (which === 'lb'){ lbMode = key; songPick('lb'); loadBoard(); }
+    else { lgMode = key; songPick('lg'); renderLeague(); }
   }
 
   function rhSongButtons(){
+    var m = RH_SONGS[RH_SONG].mode;
+    document.querySelectorAll('#rh-mode .tab').forEach(function(x){ x.setAttribute('aria-selected', String(x.dataset.rh === m)); });
     var box = $('#rh-songs'); box.innerHTML = '';
-    Object.keys(RH_SONGS).forEach(function(key){
+    rhSongsOf(m).forEach(function(key){
       var s = RH_SONGS[key];
       var b = document.createElement('button');
       b.className = 'rh-song';
-      b.setAttribute('aria-selected', String(RH.song === key));
-      b.textContent = s.name + ' · ' + (s.mode === 'normal' ? '일반' : '하드') + ' · ' + s.seconds + '초';
-      b.addEventListener('click', function(){ if (!RH.running){ RH.song = key; rhIdle(); } });
+      b.setAttribute('aria-selected', String(RH_SONG === key));
+      b.textContent = s.name + ' · ' + s.seconds + '초';
+      b.addEventListener('click', function(){ if (!RH.running){ RH_SONG = key; rhIdle(); } });
       box.appendChild(b);
     });
   }
 
   function rhChart(song){
     var s = RH_SONGS[song], notes = [], t = 1.2;
-    var beat = 60 / s.bpm;
-    var hard = s.mode === 'hard';
-    var state = s.seed;
+    var beat = 60 / s.bpm, hard = s.mode === 'hard', state = s.seed;
     function rnd(){ state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648; }
     while (t < s.seconds - 1.2){
       var lane = Math.floor(rnd() * 4);
-      notes.push({ t:t, lane:lane, hit:false, judged:false });
+      notes.push({ time:t, lane:lane, judged:false });
       if (hard && rnd() < 0.22){
-        var lane2 = (lane + 1 + Math.floor(rnd() * 3)) % 4;
-        notes.push({ t:t, lane:lane2, hit:false, judged:false });
+        notes.push({ time:t, lane:(lane + 1 + Math.floor(rnd() * 3)) % 4, judged:false });
       }
       t += beat * (hard ? (rnd() < 0.35 ? 0.5 : 1) : (rnd() < 0.25 ? 1 : 1.5));
     }
     return notes;
   }
 
-  function makeRH(){ return { running:false, song:'rhythm_n1', notes:[], score:0, combo:0, start:0, raf:0, audio:null, effects:[] }; }
+  function makeRH(){ return { running:false, notes:[], score:0, combo:0, start:0, raf:0, audio:null, effects:[] }; }
   RH = makeRH();
 
   function rhDraw(){
@@ -3668,37 +3682,31 @@ h2{font-size:17px;margin:0 0 12px}
     ctx.strokeStyle = '#43a047'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(0, hitY); ctx.lineTo(W, hitY); ctx.stroke();
     var now = performance.now();
+    var speed = RH_SONGS[RH_SONG].mode === 'hard' ? 520 : 390;
     RH.notes.forEach(function(n){
       if (n.judged) return;
-      var s = RH_SONGS[RH.song];
-      var speed = s.mode === 'hard' ? 520 : 390;
       var y = hitY - (n.time - (now - RH.start) / 1000) * speed;
       if (y < -40 || y > H + 40) return;
-      var x = n.lane * W / 4 + W / 8;
-      ctx.beginPath();
-      ctx.arc(x, y, 17, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(n.lane * W / 4 + W / 8, y, 17, 0, Math.PI * 2);
       ctx.fillStyle = ['#e53935','#fdd835','#43a047','#1e88e5'][n.lane];
-      ctx.fill();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
     });
     RH.effects = RH.effects.filter(function(e){ return now - e.t < 450; });
     RH.effects.forEach(function(e){
-      var a = 1 - (now - e.t) / 450;
-      ctx.globalAlpha = a;
+      ctx.globalAlpha = 1 - (now - e.t) / 450;
       ctx.fillStyle = e.ok ? '#43a047' : '#e53935';
-      ctx.font = 'bold 22px system-ui';
-      ctx.fillText(e.text, e.x - 25, e.y - 18 - (now - e.t) / 12);
+      ctx.font = 'bold 20px system-ui';
+      ctx.fillText(e.text, e.x - 30, e.y - (now - e.t) / 12);
       ctx.globalAlpha = 1;
     });
     $('#rh-score').textContent = RH.score;
     $('#rh-combo').textContent = RH.combo;
-    $('#rh-time').textContent = RH.running ? ((now - RH.start) / 1000).toFixed(1) + '초' : '0.0초';
+    $('#rh-time').textContent = RH.running ? Math.max(0, (now - RH.start) / 1000).toFixed(1) + '초' : '0.0초';
   }
 
   function rhLoop(){
     if (!RH.running) return;
     var now = performance.now(), elapsed = (now - RH.start) / 1000;
-    var s = RH_SONGS[RH.song];
     RH.notes.forEach(function(n){
       if (!n.judged && elapsed > n.time + 0.20){
         n.judged = true; RH.combo = 0;
@@ -3706,20 +3714,18 @@ h2{font-size:17px;margin:0 0 12px}
       }
     });
     rhDraw();
-    if (elapsed > s.seconds + 1.2){ rhEnd('done'); return; }
+    if (elapsed > RH_SONGS[RH_SONG].seconds + 1){ rhEnd('done'); return; }
     RH.raf = requestAnimationFrame(rhLoop);
   }
 
   function rhTone(freq, when){
     try {
-      var ctx = RH.audio;
-      var o = ctx.createOscillator(), g = ctx.createGain();
+      var c = RH.audio, o = c.createOscillator(), g = c.createGain();
       o.type = 'triangle'; o.frequency.value = freq;
       g.gain.setValueAtTime(0.0001, when);
       g.gain.exponentialRampToValueAtTime(0.16, when + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, when + 0.45);
-      o.connect(g); g.connect(ctx.destination);
-      o.start(when); o.stop(when + 0.5);
+      o.connect(g); g.connect(c.destination); o.start(when); o.stop(when + 0.5);
     } catch(e){}
   }
 
@@ -3728,41 +3734,31 @@ h2{font-size:17px;margin:0 0 12px}
     if (RH.audio){ try { RH.audio.close(); } catch(e){} }
     RH = makeRH();
     rhSongButtons();
-    var cv = $('#rh-canvas'), ctx = cv.getContext('2d');
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = 'rgba(120,125,150,.16)'; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.strokeStyle = '#43a047'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(0, cv.height - 70); ctx.lineTo(cv.width, cv.height - 70); ctx.stroke();
-    $('#rh-hint').textContent = '곡을 고른 뒤 시작을 누르세요.';
+    rhDraw();
+    $('#rh-hint').textContent = RH_SONGS[RH_SONG].name + ' · 시작을 누르세요.';
     $('#rh-start').disabled = false; $('#rh-start').textContent = '시작';
     $('#rh-msg').textContent = ''; $('#rh-msg').className = 'saved';
-    $('#rh-score').textContent = '0'; $('#rh-combo').textContent = '0'; $('#rh-time').textContent = '0.0초';
   }
 
   function rhStart(){
     if (RH.running) return;
-    var song = RH.song;
-    RH = makeRH(); RH.song = song; RH.running = true;
-    RH.notes = rhChart(song).map(function(n){ return { time:n.t, lane:n.lane, judged:false }; });
+    RH = makeRH(); RH.running = true;
+    RH.notes = rhChart(RH_SONG);
     try { RH.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ RH.audio = null; }
     if (RH.audio){
       var t0 = RH.audio.currentTime + 0.15;
       RH.start = performance.now() + 150;
       RH.notes.forEach(function(n){ rhTone(RH_NOTES[n.lane], t0 + n.time); });
-    } else {
-      RH.start = performance.now();
-    }
-    $('#rh-hint').textContent = RH_SONGS[song].name + ' · ' + (RH_SONGS[song].mode === 'normal' ? '일반' : '하드');
+    } else { RH.start = performance.now(); }
+    $('#rh-hint').textContent = RH_SONGS[RH_SONG].name + ' 연주 중!';
     $('#rh-start').disabled = true;
     $('#rh-msg').textContent = ''; $('#rh-msg').className = 'saved';
-    rhDraw();
     RH.raf = requestAnimationFrame(rhLoop);
   }
 
   function rhTap(lane){
     if (!RH.running) return;
-    var now = performance.now(), elapsed = (now - RH.start) / 1000;
-    var target = null, diff = 999;
+    var now = performance.now(), elapsed = (now - RH.start) / 1000, target = null, diff = 999;
     RH.notes.forEach(function(n){
       if (n.judged || n.lane !== lane) return;
       var d = Math.abs(n.time - elapsed);
@@ -3773,9 +3769,8 @@ h2{font-size:17px;margin:0 0 12px}
     var perfect = diff <= 0.09;
     RH.combo++;
     RH.score += perfect ? 100 : 60;
-    if (RH.combo > 0 && RH.combo % 10 === 0) RH.score += 50;
+    if (RH.combo % 10 === 0) RH.score += 50;
     RH.effects.push({ t:now, x:lane * 90 + 45, y:350, ok:true, text:perfect ? 'PERFECT' : 'GOOD' });
-    rhDraw();
   }
 
   function rhEnd(reason){
@@ -3783,20 +3778,20 @@ h2{font-size:17px;margin:0 0 12px}
     RH.running = false;
     cancelAnimationFrame(RH.raf);
     if (RH.audio){ try { RH.audio.close(); } catch(e){} RH.audio = null; }
-    var song = RH.song, score = RH.score;
+    var score = RH.score;
     rhDraw();
     $('#rh-start').disabled = false; $('#rh-start').textContent = '다시 시작';
     $('#rh-hint').textContent = reason === 'done' ? '곡이 끝났어요!' : '멈췄어요.';
-    if (score > 0) saveResult(song, Math.min(score, 999999), null, $('#rh-msg'), score + '점');
+    if (score > 0) saveResult(RH_SONG, Math.min(score, 999999), null, $('#rh-msg'), score + '점');
   }
 
   (function(){
     var cv = $('#rh-canvas');
-    function laneFromX(x){
+    cv.addEventListener('pointerdown', function(e){
+      e.preventDefault();
       var r = cv.getBoundingClientRect();
-      return Math.max(0, Math.min(3, Math.floor((x - r.left) / r.width * 4)));
-    }
-    cv.addEventListener('pointerdown', function(e){ e.preventDefault(); rhTap(laneFromX(e.clientX)); });
+      rhTap(Math.max(0, Math.min(3, Math.floor((e.clientX - r.left) / r.width * 4))));
+    });
     document.querySelectorAll('.rh-key').forEach(function(b){
       b.addEventListener('pointerdown', function(e){ e.preventDefault(); rhTap(parseInt(b.dataset.lane, 10)); });
     });
@@ -3807,10 +3802,7 @@ h2{font-size:17px;margin:0 0 12px}
     });
     $('#rh-mode').addEventListener('click', function(e){
       var b = e.target.closest('.tab'); if (!b || RH.running) return;
-      var m = b.dataset.rh;
-      var keys = Object.keys(RH_SONGS).filter(function(k){ return RH_SONGS[k].mode === m; });
-      RH.song = keys[0];
-      document.querySelectorAll('#rh-mode .tab').forEach(function(x){ x.setAttribute('aria-selected', String(x.dataset.rh === m)); });
+      RH_SONG = rhSongsOf(b.dataset.rh)[0];
       rhIdle();
     });
   })();
