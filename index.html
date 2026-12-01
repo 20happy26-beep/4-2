@@ -695,13 +695,9 @@ h2{font-size:17px;margin:0 0 12px}
     numtap_hard:{ label:'숫자 누르기 하드모드', high:false, unit:function(v){ return (v / 1000).toFixed(2) + ' 초'; } },
     pin:{ label:'핀 꽂기', high:true, unit:function(v){ return v + ' 개'; } },
     pin_hard:{ label:'핀 꽂기 하드모드', high:true, unit:function(v){ return v + ' 개'; } },
-    rhythm:{ label:'피아노 리듬', high:true, unit:function(v){ return v + ' 점'; } },
-    song1:{ label:'리듬: 별빛 걸음', high:true, unit:function(v){ return v + ' 점'; } },
-    song2:{ label:'리듬: 햇살 산책', high:true, unit:function(v){ return v + ' 점'; } },
-    song1_hard:{ label:'리듬: 달빛 질주', high:true, unit:function(v){ return v + ' 점'; } },
-    song2_hard:{ label:'리듬: 폭풍 소나타', high:true, unit:function(v){ return v + ' 점'; } }
+    rhythm:{ label:'피아노 리듬', high:true, unit:function(v){ return v + ' 점'; } }
   };
-  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard','pin','pin_hard','rhythm','song1','song2','song1_hard','song2_hard'];
+  var MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','catch_hard','memory','length','memory_hard','g2048','length_hard','tower','numtap','numtap_hard','pin','pin_hard','rhythm'];
   var PLAY_MODES = ['react','stop','sort','mole','dino','typo','shoot','rps','catch','hold','stairs','memory','length','g2048','tower','numtap','pin','rhythm'];
   var LB_MODES = MODES.filter(function(m){ return m !== 'catch_hard' && m !== 'memory_hard' && m !== 'length_hard' && m !== 'numtap_hard' && m !== 'pin_hard'; });
   function isHigh(m){ return GAMES[m].high; }
@@ -1905,7 +1901,7 @@ h2{font-size:17px;margin:0 0 12px}
     var dur = (performance.now() - RH.start) / 1000;
     if (reason !== 'quit' && !RH.done){
       RH.done = true;
-      saveResult(rhythmSongId, RH.score, Math.round(dur), $('#r-msg'), '🎵 ' + RH.song.name);
+      saveResult('rhythm', RH.score, Math.round(dur), $('#r-msg'), '🎵 ' + RH.song.name);
     }
   }
 
@@ -1946,7 +1942,6 @@ h2{font-size:17px;margin:0 0 12px}
       ctx.fillText(labels[i], i * laneW + laneW / 2, cv.height - 18);
     }
 
-    // 이미 친 원은 미스로 세지 않고 그냥 넘어가요
     while (RH.next < RH.notes.length && RH.notes[RH.next].t < now - 0.08){
       var m = RH.notes[RH.next];
       if (m.hit){
@@ -2117,16 +2112,12 @@ h2{font-size:17px;margin:0 0 12px}
     numtap_hard: '하드모드예요. 6×6(1~36)이고, 틀리게 누르면 시간이 1초 더해져요. 기록은 걸린 시간이라 짧을수록 좋아요. 90초가 넘으면 끝나고, 순위는 일반 모드와 따로 매겨져요.',
     pin: '돌아가는 원에 핀을 꽂는 게임이에요. 화면을 누르면 핀이 날아가서 꽂혀요. 이미 꽂힌 핀에 닿으면 끝이에요. 원 가운데 숫자만큼 꽂으면 다음 레벨로 올라가고, 핀이 더 많아지고 더 빨라져요. 기록은 꽂은 핀 개수예요(높을수록 좋아요).',
     pin_hard: '하드모드예요. 처음부터 꽂힌 핀이 더 많고, 더 빠르고, 돌아가는 방향이 자주 바뀌어요. 기록은 꽂은 핀 개수이고, 순위는 일반 모드와 따로 매겨져요.',
-    rhythm: '피아노 리듬게임이에요. 먼저 난도(일반/하드)를 고르면 그 난도의 곡만 나와요. 곡을 고른 뒤 시작하세요. 원이 선을 지나가기 전에 같은 번호 버튼(1 · 2 · 3 · 4)을 누르세요. 선에 아주 가까우면 퍼펙트 100점, 그 외 성공은 굿 60점이에요. 원이 선 아래로 지나가면 미스이고 콤보가 끊겨요. 10콤보마다 50점 보너스가 있어요.',
-    song1: '피아노 리듬게임이에요. 원이 선을 지나가기 전에 같은 번호 버튼을 누르세요.',
-    song2: '피아노 리듬게임이에요. 원이 선을 지나가기 전에 같은 번호 버튼을 누르세요.',
-    song1_hard: '피아노 리듬게임 하드모드예요. 원이 더 빠르고 많아요.',
-    song2_hard: '피아노 리듬게임 하드모드예요. 원이 더 빠르고 많아요.'
+    rhythm: '피아노 리듬게임이에요. 먼저 난도(일반/하드)를 고르면 그 난도의 곡만 나와요. 곡을 고른 뒤 시작하세요. 원이 선을 지나가기 전에 같은 번호 버튼(1 · 2 · 3 · 4)을 누르세요. 선에 아주 가까우면 퍼펙트 100점, 그 외 성공은 굿 60점이에요. 원이 선 아래로 지나가면 미스이고 콤보가 끊겨요. 10콤보마다 50점 보너스가 있어요. 기록은 피아노 리듬 하나로 합쳐져요.'
   };
   var AREA = {
     react:'#play-area', stop:'#play-area', sort:'#sort-area', mole:'#mole-area', dino:'#dino-area',
     typo:'#typo-area', shoot:'#shoot-area', rps:'#rps-area', catch:'#catch-area',
-    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area', numtap:'#nt-area', numtap_hard:'#nt-area', pin:'#pn-area', pin_hard:'#pn-area', rhythm:'#rhythm-area', song1:'#rhythm-area', song2:'#rhythm-area', song1_hard:'#rhythm-area', song2_hard:'#rhythm-area'
+    hold:'#hold-area', catch_hard:'#catch-area', stairs:'#stair-area', memory:'#mem-area', length:'#len-area', memory_hard:'#mem-area', g2048:'#g48-area', length_hard:'#len-area', tower:'#tw-area', numtap:'#nt-area', numtap_hard:'#nt-area', pin:'#pn-area', pin_hard:'#pn-area', rhythm:'#rhythm-area'
   };
   var AREA_IDS = ['#play-area','#sort-area','#mole-area','#dino-area','#typo-area','#shoot-area','#rps-area','#catch-area','#hold-area','#stair-area','#mem-area','#len-area','#g48-area','#tw-area','#nt-area','#pn-area','#rhythm-area'];
 
