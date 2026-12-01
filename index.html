@@ -1946,9 +1946,15 @@ h2{font-size:17px;margin:0 0 12px}
       ctx.fillText(labels[i], i * laneW + laneW / 2, cv.height - 18);
     }
 
+    // 이미 친 원은 미스로 세지 않고 그냥 넘어가요
     while (RH.next < RH.notes.length && RH.notes[RH.next].t < now - 0.08){
-      RH.notes[RH.next].missed = true;
-      RH.notes[RH.next].judge = 'miss';
+      var m = RH.notes[RH.next];
+      if (m.hit){
+        RH.next++;
+        continue;
+      }
+      m.missed = true;
+      m.judge = 'miss';
       RH.next++;
       RH.combo = 0;
       $('#r-combo').textContent = '0';
