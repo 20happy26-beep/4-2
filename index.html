@@ -903,11 +903,23 @@ h2{font-size:17px;margin:0 0 12px}
   buildTabs($('#lb-tabs'), 'lb', function(m){ lbMode = m; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); loadBoard(); }, LB_MODES);
   $('#lb-sub').addEventListener('click', function(e){
     var b = e.target.closest('.tab'); if (!b) return;
+    if (lbMode === 'rhythm' && RHYTHM_SONGS[b.dataset.sub]){
+      rhythmLbSong = b.dataset.sub;
+      syncSub('#lb-tabs', 'lb', '#lb-sub', 'rhythm');
+      loadBoard();
+      return;
+    }
     lbMode = b.dataset.sub; syncSub('#lb-tabs', 'lb', '#lb-sub', lbMode); loadBoard();
   });
   buildTabs($('#lgm-tabs'), 'lgm', function(m){ lgMode = m; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); renderLeague(); }, LB_MODES);
   $('#lgm-sub').addEventListener('click', function(e){
     var b = e.target.closest('.tab'); if (!b) return;
+    if (lgMode === 'rhythm' && RHYTHM_SONGS[b.dataset.sub]){
+      rhythmLgSong = b.dataset.sub;
+      syncSub('#lgm-tabs', 'lgm', '#lgm-sub', 'rhythm');
+      renderLeague();
+      return;
+    }
     lgMode = b.dataset.sub; syncSub('#lgm-tabs', 'lgm', '#lgm-sub', lgMode); renderLeague();
   });
 
@@ -1997,7 +2009,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#r-score').textContent = String(RH.score);
 
     if (RH.next >= RH.notes.length && now > RH.notes[RH.notes.length - 1].t + 1){
-      RH.done = true;
       rhythmEnd('finish');
       return;
     }
