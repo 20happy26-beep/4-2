@@ -888,9 +888,11 @@ h2{font-size:17px;margin:0 0 12px}
     var base = BASE_OF[cur] || cur;
     selectTab($(tabsId), attr, base);
     var box = $(subId);
+    if (box._rh && cur !== 'rhythm'){ box.innerHTML = box._orig; box._rh = false; }
     if (cur === 'rhythm'){
+      if (!box._rh){ box._orig = box.innerHTML; box._rh = true; }
       box.hidden = false;
-      if (subId === '#lb-sub') buildRhythmSub(box, 'lb'); else buildRhythmSub(box, 'lg');
+      buildRhythmSub(box, subId === '#lb-sub' ? 'lb' : 'lg');
       return;
     }
     box.hidden = !HARD_OF[base];
@@ -1969,8 +1971,8 @@ h2{font-size:17px;margin:0 0 12px}
     }catch(e){}
   }
 
-  function rhythmTwoRows(box, getDiff, setDiff, getSong, setSong, onChange){
-    box.innerHTML = '';
+  function rhythmTwoRows(dBox, sBox, getDiff, setDiff, getSong, setSong, onChange){
+    dBox.innerHTML = ''; sBox.innerHTML = '';
     var dRow = document.createElement('div'); dRow.className = 'tabs';
     var sRow = document.createElement('div'); sRow.className = 'tabs'; sRow.style.marginTop = '6px';
     function fillSongs(){
@@ -1999,25 +2001,23 @@ h2{font-size:17px;margin:0 0 12px}
       });
       dRow.appendChild(b);
     });
-    box.appendChild(dRow); box.appendChild(sRow); fillSongs();
+    dBox.appendChild(dRow); sBox.appendChild(sRow); fillSongs();
   }
 
   function buildRhythmSub(box, which){
+    var sBox = document.createElement('div');
     if (which === 'lb'){
-      rhythmTwoRows(box, function(){ return RHS.lbDiff; }, function(v){ RHS.lbDiff = v; },
+      rhythmTwoRows(box, sBox, function(){ return RHS.lbDiff; }, function(v){ RHS.lbDiff = v; },
         function(){ return RHS.lb; }, function(v){ RHS.lb = v; }, loadBoard);
     } else {
-      rhythmTwoRows(box, function(){ return RHS.lgDiff; }, function(v){ RHS.lgDiff = v; },
+      rhythmTwoRows(box, sBox, function(){ return RHS.lgDiff; }, function(v){ RHS.lgDiff = v; },
         function(){ return RHS.lg; }, function(v){ RHS.lg = v; }, renderLeague);
     }
+    box.appendChild(sBox.firstChild);
   }
 
-  rhythmTwoRows($('#r-diff-tabs'), function(){ return RHS.diff; }, function(v){ RHS.diff = v; },
+  rhythmTwoRows($('#r-diff-tabs'), $('#r-song-tabs'), function(){ return RHS.diff; }, function(v){ RHS.diff = v; },
     function(){ return RHS.song; }, function(v){ RHS.song = v; }, function(){});
-  (function(){
-    var box = $('#r-diff-tabs'), dRow = box.children[0], sRow = box.children[1];
-    $('#r-song-tabs').appendChild(sRow);
-  })();
 
   $('#r-start').addEventListener('click', rhythmStart);
   document.querySelectorAll('#rhythm-area .sbtn').forEach(function(b){
