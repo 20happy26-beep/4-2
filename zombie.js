@@ -148,7 +148,7 @@
 
   /* ---------- 게임 월드 ---------- */
   var WW = 1400, WH = 1000, R = 13, GAME_MS = 180000;
-  var SPD = { h:140, z:100, ah:125, az:95 };
+  var SPD = { h:140, z:140, ah:130, az:140 };
   var OBST = [
     {x:300,y:180,w:200,h:28,k:'wall'},{x:640,y:120,w:28,h:220,k:'wall'},{x:900,y:300,w:240,h:28,k:'wall'},
     {x:150,y:420,w:28,h:200,k:'wall'},{x:420,y:520,w:220,h:28,k:'wall'},{x:760,y:560,w:28,h:230,k:'wall'},
@@ -161,15 +161,16 @@
   var imgH = new Image(), imgZ = new Image();
   imgH.src = IMG_HUMAN; imgZ.src = IMG_ZOMBIE;
 
-  function blocked(x, y){
+  function blockedR(x, y, r){
     for (var i = 0; i < OBST.length; i++){
       var o = OBST[i];
       var cx = Math.max(o.x, Math.min(x, o.x + o.w)), cy = Math.max(o.y, Math.min(y, o.y + o.h));
       var dx = x - cx, dy = y - cy;
-      if (dx * dx + dy * dy < R * R) return true;
+      if (dx * dx + dy * dy < r * r) return true;
     }
     return false;
   }
+  function blocked(x, y){ return blockedR(x, y, R); }
   function moveBy(e, dx, dy){
     var ox = e.x, oy = e.y;
     var nx = Math.max(R, Math.min(WW - R, e.x + dx));
@@ -179,12 +180,73 @@
     return Math.hypot(e.x - ox, e.y - oy);
   }
   function steer(e, ang, step){
-    var offs = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9];
+    var offs = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.5, -2.5];
     for (var i = 0; i < offs.length; i++){
       var a = ang + offs[i];
       if (moveBy(e, Math.cos(a) * step, Math.sin(a) * step) > step * 0.35) return true;
     }
     return false;
+  }
+
+  /* ---- 길찾기 격자 ---- */
+  var CELL = 20, GW = WW / CELL, GH = WH / CELL;
+  var WALK = new Uint8Array(GW * GH);
+  (function(){
+    for (var gy = 0; gy < GH; gy++) for (var gx = 0; gx < GW; gx++){
+      var cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
+      var edge = (gx === 0 || gy === 0 || gx === GW - 1 || gy === GH - 1);
+      WALK[gy * GW + gx] = (!edge && !blockedR(cx, cy, R + 3)) ? 1 : 0;
+    }
+  })();
+  var DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  function cellOf(x, y){
+    var gx = Math.max(0, Math.min(GW - 1, Math.floor(x / CELL))), gy = Math.max(0, Math.min(GH - 1, Math.floor(y / CELL)));
+    return gy * GW + gx;
+  }
+  function cellXY(i){ return { x:(i % GW) * CELL + CELL / 2, y:Math.floor(i / GW) * CELL + CELL / 2 }; }
+  function bfs(srcs, maxD){
+    var n = GW * GH, dist = new Int16Array(n), par = new Int32Array(n), q = [], h = 0, i;
+    for (i = 0; i < n; i++){ dist[i] = -1; par[i] = -1; }
+    srcs.forEach(function(s){ if (dist[s] < 0){ dist[s] = 0; q.push(s); } });
+    while (h < q.length){
+      var c = q[h++];
+      if (dist[c] >= maxD) continue;
+      var cx = c % GW, cy = (c - cx) / GW;
+      for (var d = 0; d < 8; d++){
+        var nx = cx + DIRS[d][0], ny = cy + DIRS[d][1];
+        if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+        var nn = ny * GW + nx;
+        if (dist[nn] >= 0 || !WALK[nn]) continue;
+        if (d >= 4 && (!WALK[cy * GW + nx] || !WALK[ny * GW + cx])) continue;
+        dist[nn] = dist[c] + 1; par[nn] = c; q.push(nn);
+      }
+    }
+    return { dist:dist, par:par };
+  }
+  function reach(dist, cell){
+    if (dist[cell] >= 0) return cell;
+    var cx = cell % GW, cy = (cell - cx) / GW, best = -1, bd = 1e9;
+    for (var d = 0; d < 8; d++){
+      var nx = cx + DIRS[d][0], ny = cy + DIRS[d][1];
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+      var nn = ny * GW + nx;
+      if (dist[nn] >= 0 && dist[nn] < bd){ bd = dist[nn]; best = nn; }
+    }
+    return best;
+  }
+  function pathTo(par, goal, start){
+    var arr = [], c = goal, guard = 0;
+    while (c !== -1 && c !== start && guard++ < 4000){ arr.push(c); c = par[c]; }
+    arr.reverse();
+    return arr;
+  }
+  function los(a, b){
+    var d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 8);
+    for (var i = 1; i < n; i++){
+      var t = i / n;
+      if (blockedR(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, R + 2)) return false;
+    }
+    return true;
   }
 
   function startGame(p){
@@ -198,15 +260,15 @@
     });
     for (i = 0; i < T.aiHuman; i++){
       var k = p.members.length + i, id2 = 'a' + (i + 1);
-      ents[id2] = { id:id2, no:-1, name:'AI', ai:true, z:false, x:190 + (k % 4) * 70, y:820 + Math.floor(k / 4) * 60, tx:0, ty:0, seen:0, wt:0, wa:0 };
+      ents[id2] = { id:id2, no:-1, name:'AI', ai:true, z:false, x:190 + (k % 4) * 70, y:820 + Math.floor(k / 4) * 60, tx:0, ty:0, seen:0, wt:0, wa:0, pt:0, wp:null };
       order.push(id2);
     }
-    ents.z0 = { id:'z0', no:-1, name:'AI', ai:true, z:true, x:1230, y:150, tx:0, ty:0, seen:0, wt:0, wa:0 };
+    ents.z0 = { id:'z0', no:-1, name:'AI', ai:true, z:true, x:1230, y:150, tx:0, ty:0, seen:0, wt:0, wa:0, pt:0, wp:null };
     order.push('z0');
     Object.keys(ents).forEach(function(k2){ ents[k2].tx = ents[k2].x; ents[k2].ty = ents[k2].y; });
     G = { sid:p.sid, hostNo:p.hostNo, host:p.hostNo === me.no, ents:ents, order:order, myId:'p' + me.no,
       phase:'count', cdEnd:performance.now() + 3000, t0:0, left:GAME_MS, over:'', overAt:0,
-      keys:{}, joy:null, last:performance.now(), posAt:0, snapAt:0, raf:0, note:'', noteAt:0, wasZ:false };
+      keys:{}, joy:null, last:performance.now(), posAt:0, snapAt:0, raf:0, note:'', noteAt:0, wasZ:false, dz:null, dzT:0 };
     view = 'game';
     buildGameUI();
     G.raf = requestAnimationFrame(loop);
@@ -283,41 +345,78 @@
     if (s.over && !G.over){ G.over = s.over; G.overAt = performance.now(); }
   }
 
-  function nearest(from, list){
-    var best = null, bd = 1e9;
-    list.forEach(function(e){ var d = Math.hypot(e.x - from.x, e.y - from.y); if (d < bd){ bd = d; best = e; } });
-    return { e:best, d:bd };
+  /* ---- AI ---- */
+  function aiZombie(a, hs, dt){
+    a.pt -= dt;
+    if (a.pt <= 0){
+      a.pt = 0.2 + Math.random() * 0.1;
+      a.wp = null;
+      var src = cellOf(a.x, a.y), r = bfs([src], 260), best = null, bd = 1e9;
+      hs.forEach(function(h){
+        var c = reach(r.dist, cellOf(h.x, h.y));
+        if (c >= 0 && r.dist[c] < bd){ bd = r.dist[c]; best = { h:h, c:c }; }
+      });
+      if (best){
+        if (Math.hypot(best.h.x - a.x, best.h.y - a.y) < 220 && los(a, best.h)) a.wp = { x:best.h.x, y:best.h.y };
+        else {
+          var path = pathTo(r.par, best.c, src);
+          if (path.length) a.wp = cellXY(path[Math.min(2, path.length - 1)]);
+          else a.wp = { x:best.h.x, y:best.h.y };
+        }
+      }
+    }
+    if (a.wp){
+      var ok = steer(a, Math.atan2(a.wp.y - a.y, a.wp.x - a.x), SPD.az * dt);
+      if (!ok) a.pt = 0;
+    }
+  }
+  function aiHuman(a, zs, dt){
+    var nz = null, nd = 1e9;
+    zs.forEach(function(zz){ var d = Math.hypot(zz.x - a.x, zz.y - a.y); if (d < nd){ nd = d; nz = zz; } });
+    if (!nz || nd > 380){
+      a.wt -= dt;
+      if (a.wt <= 0){ a.wt = 1 + Math.random() * 1.5; a.wa = Math.random() * 6.283; }
+      if (!steer(a, a.wa, 55 * dt)) a.wt = 0;
+      return;
+    }
+    a.pt -= dt;
+    if (a.pt <= 0){
+      a.pt = 0.2 + Math.random() * 0.1;
+      a.wp = null;
+      var src = cellOf(a.x, a.y), r = bfs([src], 45), dz = G.dz, bestC = -1, bestS = -1e9, n = GW * GH;
+      for (var c = 0; c < n; c++){
+        var ds = r.dist[c];
+        if (ds < 0) continue;
+        var dzc = dz[c] < 0 ? 120 : dz[c];
+        var s = ds < dzc ? 1000 + dzc - ds * 0.3 : dzc - ds;
+        if (s > bestS){ bestS = s; bestC = c; }
+      }
+      if (bestC >= 0 && bestC !== src){
+        var path = pathTo(r.par, bestC, src);
+        if (path.length) a.wp = cellXY(path[Math.min(2, path.length - 1)]);
+      }
+      if (!a.wp) a.wp = { x:a.x + (a.x - nz.x), y:a.y + (a.y - nz.y) };
+    }
+    var ok = steer(a, Math.atan2(a.wp.y - a.y, a.wp.x - a.x), SPD.ah * dt);
+    if (!ok) a.pt = 0;
   }
   function hostStep(dt, now){
     var ents = G.ents, ids = G.order, i, e;
     for (i = 0; i < ids.length; i++){
       e = ents[ids[i]];
-      if (!e.ai && e.id.charAt(0) === 'p' && e.id !== G.myId && now - e.seen > 5000 && G.phase === 'play'){ e.ai = true; e.name = 'AI'; e.wt = 0; e.wa = 0; }
+      if (!e.ai && e.id.charAt(0) === 'p' && e.id !== G.myId && now - e.seen > 5000 && G.phase === 'play'){ e.ai = true; e.name = 'AI'; e.wt = 0; e.wa = 0; e.pt = 0; e.wp = null; }
     }
     var zs = [], hs = [];
     ids.forEach(function(id){ (ents[id].z ? zs : hs).push(ents[id]); });
+    G.dzT -= dt;
+    if (G.dzT <= 0 || !G.dz){
+      G.dzT = 0.2;
+      G.dz = bfs(zs.map(function(zz){ return cellOf(zz.x, zz.y); }), 120).dist;
+    }
     ids.forEach(function(id){
       var a = ents[id];
       if (!a.ai) return;
-      if (a.z){
-        var n = nearest(a, hs);
-        if (n.e) steer(a, Math.atan2(n.e.y - a.y, n.e.x - a.x), SPD.az * dt);
-      } else {
-        var nz = nearest(a, zs);
-        if (nz.e && nz.d < 280){
-          var ang = Math.atan2(a.y - nz.e.y, a.x - nz.e.x);
-          var wx = Math.cos(ang), wy = Math.sin(ang);
-          if (a.x < 90) wx += 1.2;
-          if (a.x > WW - 90) wx -= 1.2;
-          if (a.y < 90) wy += 1.2;
-          if (a.y > WH - 90) wy -= 1.2;
-          steer(a, Math.atan2(wy, wx), SPD.ah * dt);
-        } else {
-          a.wt -= dt;
-          if (a.wt <= 0){ a.wt = 1 + Math.random() * 1.5; a.wa = Math.random() * 6.283; }
-          steer(a, a.wa, 55 * dt);
-        }
-      }
+      if (a.z) aiZombie(a, hs, dt); else aiHuman(a, zs, dt);
     });
     zs.forEach(function(zz){
       hs.forEach(function(h){
