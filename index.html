@@ -1855,7 +1855,6 @@ h2{font-size:17px;margin:0 0 12px}
     rhythm_h2:{ name:'폭풍 소나타', kind:'하드', bpm:170, bars:18, density:0.95, seed:51, approach:1.15 }
   };
   var RHS = { diff:'일반', song:'rhythm_n1', lbDiff:'일반', lb:'rhythm_n1', lgDiff:'일반', lg:'rhythm_n1' };
-
   function rhythmNotes(song){
     var step = 60 / song.bpm / 2, notes = [], t = 1.5, rnd = song.seed, lane = 0;
     function nr(){ rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2147483648; }
@@ -1872,7 +1871,6 @@ h2{font-size:17px;margin:0 0 12px}
     notes.sort(function(a,b){ return a.t - b.t; });
     return notes;
   }
-
   function rhythmReset(){
     if (RH.raf) cancelAnimationFrame(RH.raf);
     RH.running = false; RH.notes = []; RH.next = 0; RH.score = 0; RH.combo = 0; RH.done = false;
@@ -1880,7 +1878,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#r-song').textContent = ''; $('#r-msg').textContent = ''; $('#r-msg').className = 'saved';
     var cv = $('#r-canvas'); cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
   }
-
   function rhythmStart(){
     if (RH.running) return;
     RH.songId = RHS.song;
@@ -1892,7 +1889,6 @@ h2{font-size:17px;margin:0 0 12px}
     $('#r-msg').textContent = ''; $('#r-msg').className = 'saved';
     rhythmLoop();
   }
-
   function rhythmEnd(reason){
     if (!RH.running) return;
     RH.running = false;
@@ -1908,7 +1904,6 @@ h2{font-size:17px;margin:0 0 12px}
       saveResult(RH.songId, RH.score, Math.round(dur), $('#r-msg'), '🎵 ' + RH.song.name);
     }
   }
-
   function rhythmLoop(){
     if (!RH.running) return;
     var cv = $('#r-canvas'), ctx = cv.getContext('2d');
@@ -1925,7 +1920,6 @@ h2{font-size:17px;margin:0 0 12px}
     ctx.lineWidth = 1;
     ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#8a6a4a';
     for (i = 0; i < 4; i++) ctx.fillText(String(i + 1), i * laneW + laneW / 2, cv.height - 18);
-
     while (RH.next < RH.notes.length && RH.notes[RH.next].t < now - 0.08){
       var m = RH.notes[RH.next++];
       if (!m.hit){ m.missed = true; RH.combo = 0; $('#r-combo').textContent = '0'; }
@@ -1944,7 +1938,6 @@ h2{font-size:17px;margin:0 0 12px}
     }
     RH.raf = requestAnimationFrame(rhythmLoop);
   }
-
   function rhythmHit(lane){
     if (!RH.running) return;
     var now = (performance.now() - RH.start) / 1000, best = -1, bestDiff = 0.3;
@@ -1970,7 +1963,6 @@ h2{font-size:17px;margin:0 0 12px}
       g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.25); o.stop(ac.currentTime + 0.26);
     }catch(e){}
   }
-
   function rhythmTwoRows(dBox, sBox, getDiff, setDiff, getSong, setSong, onChange){
     dBox.innerHTML = ''; sBox.innerHTML = '';
     var dRow = document.createElement('div'); dRow.className = 'tabs';
@@ -2003,7 +1995,6 @@ h2{font-size:17px;margin:0 0 12px}
     });
     dBox.appendChild(dRow); sBox.appendChild(sRow); fillSongs();
   }
-
   function buildRhythmSub(box, which){
     var sBox = document.createElement('div');
     if (which === 'lb'){
@@ -2015,10 +2006,8 @@ h2{font-size:17px;margin:0 0 12px}
     }
     box.appendChild(sBox.firstChild);
   }
-
   rhythmTwoRows($('#r-diff-tabs'), $('#r-song-tabs'), function(){ return RHS.diff; }, function(v){ RHS.diff = v; },
     function(){ return RHS.song; }, function(v){ RHS.song = v; }, function(){});
-
   $('#r-start').addEventListener('click', rhythmStart);
   document.querySelectorAll('#rhythm-area .sbtn').forEach(function(b){
     b.addEventListener('click', function(){ rhythmHit(Number(b.dataset.lane)); });
@@ -3775,6 +3764,7 @@ h2{font-size:17px;margin:0 0 12px}
   }
 })();
 </script>
+<script src="zombie.js"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){});}</script>
 </body>
 </html>
